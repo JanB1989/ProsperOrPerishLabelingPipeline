@@ -1,0 +1,22 @@
+﻿# Optional: passed to Polars pl.struct(...).hash(seed=...); same seed + same row => same hash.
+hash_seed: 913347232
+
+# Snap listed float columns to a grid (after filling nulls). method: round = nearest step; floor = lower bin edge.
+column_bucketing:
+  natural_harbor_suitability:
+    step: 0.25
+    min: 0.0
+    max: 1.0
+    null_as: 0.0
+    method: round
+
+Features:
+  - topography: Predominant Location Topography
+  - vegetation: Predominant Location Vegetation
+  - climate: Predominant Location Climate
+  - is_coastal: Location has Maritime Coastline
+  - natural_harbor_suitability: Maritime Coastline natural harbor suitability (0.00 not accessible to 1.00 perfectly accessible)
+  - is_adjacent_to_lake: Location has a freshwater Lake
+  - has_river: Location has a river
+  - maximum_winter_magnitude: Worst possible winter magnitude that can happen in the location
+
