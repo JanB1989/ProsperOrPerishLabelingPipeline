@@ -1,0 +1,60 @@
+﻿"""User/system prompts: fish abundance ranking with stable line labels 1..N."""
+
+from __future__ import annotations
+
+import polars as pl
+
+from feature_generation.config import FeatureGeneratorConfig
+
+
+def build_ranking_user_message(
+    *,
+    n: int,
+    shuffled_tags: list[str],
+    df: pl.DataFrame,
+    features: FeatureGeneratorConfig,
+) -> str:
+    """*shuffled_tags[i]* is line option *i+1*; the model returns a permutation of 1..*n* (best first)."""
+    if len(shuffled_tags) != n:
+        raise ValueError("shuffled line count mismatch")
+    if "location_tag" not in df.columns:
+        raise ValueError("expected location_tag on ranking pool DataFrame")
+    by_tag = {str(r["location_tag"]): r for r in df.iter_rows(named=True)}
+
+    lines: list[str] = []
+    lines.append(
+        "Task: You are estimating which real-world map locations are most likely to "
+        "support *abundant fish* as a good (fishery / marine and freshwater catch potential). "
+        "This is about the amount of fish producable with 1400-1600 technology."
+        "Using only the attributes shown, output a full ranking of the line numbers from "
+        "MOST fish abundance to LEAST. Do not use outside geographic knowledge; reason only "
+        "from the text below."
+    )
+    lines.append("")
+
+    for k in range(1, n + 1):
+        tag = shuffled_tags[k - 1]
+        row = by_tag.get(tag)
+        if row is None:
+            raise KeyError(f"location_tag {tag!r} not in ranking pool")
+        block: list[str] = [f"— Option {k} (internal id: {tag}) —"]
+        for src, disp in features.pairs:
+            v = row.get(src)
+            block.append(f"  {disp}: {v}")
+        lines.append("\n".join(block))
+        lines.append("")
+
+    lines.append("Respond with a single JSON object only, no other text, in this form:")
+    lines.append(
+        '{"ranking": [<line numbers from best to worst, e.g. if option 3 is best then 1 next, you write [3,1,...]>] }'
+    )
+    lines.append("The `ranking` array must be a permutation of: " f"{list(range(1, n + 1))}.")
+
+    return "\n".join(lines)
+
+
+def system_message() -> str:
+    return (
+        "You follow instructions and respond with valid minified or pretty-printed JSON only "
+        "for the final message when asked; no text before or after the JSON object for that answer."
+    )

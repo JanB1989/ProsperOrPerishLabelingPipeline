@@ -1,6 +1,6 @@
 [project]
 name = "prosper-or-perish-labeling-pipeline"
-version = "0.1.0"
+version = "0.1.1"
 description = "Raw goods labeling pipeline (parquet baseline, feature tables, evaluators)."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -13,17 +13,29 @@ dependencies = [
     "notebook>=7.0.0",
     "jupyterlab>=4.0.0",
     "matplotlib>=3.8.0",
+    "openskill>=6.2.0",
 ]
 
 [project.optional-dependencies]
-dev = ["ruff>=0.6.0"]
+dev = ["ruff>=0.6.0", "pytest>=8.0.0"]
 
 [build-system]
 requires = ["hatchling>=1.24.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["feature_generation"]
+only-include = ["feature_generation", "llm_client", "labeling_fish"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"GoodsEvaluator/fish/labeling_fish" = "labeling_fish"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# Prefer source under GoodsEvaluator/fish/ over the installed labeling_fish wheel.
+pythonpath = [".", "GoodsEvaluator/fish"]
+markers = [
+    "integration: hits real network / local LLM server",
+]
 
 [tool.ruff]
 line-length = 100

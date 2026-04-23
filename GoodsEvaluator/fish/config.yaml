@@ -1,6 +1,20 @@
 ﻿# Optional: passed to Polars pl.struct(...).hash(seed=...); same seed + same row => same hash.
 hash_seed: 913347232
 
+# Output dir for fish_ranking_runs.parquet (relative to this YAML if not absolute).
+goods_data_dir: ../../goods_data/fish
+# If true: delete all *.parquet in goods_data_dir once before this run (fresh OpenSkill / labels).
+reset_data: false
+# Denormalized label rows (one row per location per successful ranking) under goods_data_dir.
+results_filename: fish_labels.parquet
+
+# Per-location baseline for features + OpenSkill pool (same as fish_features.ipynb).
+# OpenSkill players = unique feature_hashes (one canonical location_tag per hash); old runs with arbitrary tags normalize on rebuild. reset_data clears parquets for a fully fresh slate.
+baseline_parquet: ../../base_data/locations_with_raw_material.parquet
+
+# Sliding window K for OpenSkill pair suggestions (see GoodsModels/wheat openskill_test.ipynb).
+openskill_window_size: 5
+
 # Snap listed float columns to a grid (after filling nulls). method: round = nearest step; floor = lower bin edge.
 column_bucketing:
   natural_harbor_suitability:
@@ -11,12 +25,41 @@ column_bucketing:
     method: round
 
 Features:
-  - topography: Predominant Location Topography
-  - vegetation: Predominant Location Vegetation
-  - climate: Predominant Location Climate
-  - is_coastal: Location has Maritime Coastline
-  - natural_harbor_suitability: Maritime Coastline natural harbor suitability (0.00 not accessible to 1.00 perfectly accessible)
-  - is_adjacent_to_lake: Location has a freshwater Lake
-  - has_river: Location has a river
-  - maximum_winter_magnitude: Worst possible winter magnitude that can happen in the location
+  topography: Predominant Location Topography
+  vegetation: Predominant Location Vegetation
+  climate: Predominant Location Climate
+  is_coastal: Location has Maritime Coastline
+  natural_harbor_suitability: Maritime Coastline natural harbor suitability (0.00 not accessible to 1.00 perfectly accessible)
+  is_adjacent_to_lake: Location has a freshwater Lake
+  has_river: Location has a river
+  maximum_winter_magnitude: Worst possible winter magnitude that can happen in the location
 
+
+labeling_model_config:
+   model_name: google/gemma-4-e4b
+   model_url: http://127.0.0.1:1234
+   api_key: lm-studio
+   # Cold-start / fallback N (also the initial prompt size until history exists).
+   canditates_per_prompt: 5
+   # Adaptive prompt-size bounds. The controller in labeling_fish.adaptive_n widens N
+   # toward _max when the LLM agrees with the current mu-prior (decisive), and narrows
+   # toward _min when it flip-flops (contested pairs get drilled 1-on-1 for max compute).
+   candidates_per_prompt_min: 2
+   candidates_per_prompt_max: 11
+   # Rolling window of parseable rounds used to compute per-tag upset rates.
+   adaptive_history_rounds: 30
+   temperature: 1.0
+   max_tokens: 65536
+   thinking_mode: true
+   separator: "\n"
+   llm_attempts: 10
+   llm_retry_backoff: 1.0
+
+
+# Used only with ``python -m labeling_fish --stability``: same prompt repeated N times
+# (separate Parquet, no OpenSkill updates on fish_ranking_runs). Ignored for normal labeling.
+# Set identical_prompt_repeats >= 1 before using --stability. Alias: "runs" = identical_prompt_repeats.
+testing_config:
+  identical_prompt_repeats: 0
+  fixed_prompt_seed: 42
+  result_filename: fish_stability_runs.parquet

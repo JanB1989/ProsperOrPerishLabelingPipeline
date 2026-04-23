@@ -46,7 +46,7 @@ class FeatureGeneratorConfig:
 
 
 def load_feature_generator_config(path: Path | str) -> FeatureGeneratorConfig:
-    """Parse ``config.yaml`` with a ``Features`` list of single-key mappings."""
+    """Parse ``config.yaml`` ``Features``: a mapping ``source: label`` or a list of one-key dicts."""
     p = Path(path)
     raw = yaml.safe_load(p.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
@@ -74,8 +74,12 @@ def _parse_features_list(
     *,
     path: Path,
 ) -> list[tuple[str, str]]:
+    if isinstance(features, dict) and features:
+        return [(str(k), str(v)) for k, v in features.items()]
     if not isinstance(features, list) or not features:
-        raise ValueError(f"{path}: missing non-empty 'Features' list")
+        raise ValueError(
+            f"{path}: 'Features' must be a non-empty mapping or a list of one-key mappings"
+        )
     out: list[tuple[str, str]] = []
     for i, item in enumerate(features):
         if not isinstance(item, dict) or len(item) != 1:
