@@ -6,29 +6,90 @@ from pathlib import Path
 
 import polars as pl
 
-from .config import ColumnBucketSpec, FeatureGeneratorConfig, load_feature_generator_config
+from .config import (
+    FeatureGeneratorConfig,
+    LocationFeatureSpec,
+    NumericBinSpec,
+    NumericBucketSpec,
+    NumericPassthroughSpec,
+    _bucket_expr as bucket_expr,
+    load_feature_generator_config,
+)
 
 
-def _bucketed_column_exprs(cfg: FeatureGeneratorConfig) -> list[pl.Expr]:
-    """Expressions that replace each source column with the same values used for hashing."""
-    exprs: list[pl.Expr] = []
-    for name in cfg.source_columns:
-        b = cfg.bucket_for(name)
-        if b is not None:
-            exprs.append(_bucket_expr(pl.col(name), b).alias(name))
-        else:
-            exprs.append(pl.col(name))
-    return exprs
+def _apply_row_drops(df: pl.DataFrame, cfg: FeatureGeneratorConfig) -> pl.DataFrame:
+    """Remove rows where any configured column value is in that column's drop list."""
+    out = df
+    for spec in cfg.features:
+        if not spec.drop_rows_where_value_in:
+            continue
+        vals = list(spec.drop_rows_where_value_in)
+        out = out.filter(~pl.col(spec.column).is_in(vals))
+    return out
 
 
-def _bucket_expr(col: pl.Expr, spec: ColumnBucketSpec) -> pl.Expr:
-    x = col.fill_null(spec.null_as)
-    inv = 1.0 / spec.step
-    if spec.method == "round":
-        y = (x * inv).round() / inv
-    else:
-        y = (x * inv).floor() / inv
-    return y.clip(spec.lo, spec.hi)
+def _transform_expr(spec: LocationFeatureSpec) -> pl.Expr:
+    """Expression that replaces one source column with its post-transform value (hash + LLM)."""
+    name = spec.column
+    col = pl.col(name)
+
+    if spec.kind == "categorical":
+        if spec.categorical is None:
+            raise ValueError(f"{name}: missing categorical spec")
+        m = spec.categorical.values
+        na = spec.categorical.null_as
+        c = col.cast(pl.String)
+        if na is not None:
+            return (
+                pl.when(c.is_null()).then(pl.lit(na)).otherwise(c.replace_strict(m)).alias(name)
+            )
+        return c.replace_strict(m).alias(name)
+
+    if spec.kind == "boolean":
+        if spec.boolean is None:
+            raise ValueError(f"{name}: missing boolean spec")
+        b = spec.boolean
+        if b.null_as is None:
+            return (
+                pl.when(col).then(pl.lit(b.true_as)).otherwise(pl.lit(b.false_as)).alias(name)
+            )
+        return (
+            pl.when(col.is_null())
+            .then(pl.lit(b.null_as))
+            .when(col)
+            .then(pl.lit(b.true_as))
+            .otherwise(pl.lit(b.false_as))
+            .alias(name)
+        )
+
+    if spec.kind == "numeric":
+        if spec.numeric is None:
+            raise ValueError(f"{name}: missing numeric transform")
+        nt = spec.numeric
+        if isinstance(nt, NumericBucketSpec):
+            return bucket_expr(col, nt).alias(name)
+        if isinstance(nt, NumericPassthroughSpec):
+            if nt.null_as is None:
+                return col.alias(name)
+            return col.fill_null(nt.null_as).alias(name)
+        if isinstance(nt, NumericBinSpec):
+            edges = list(nt.edges)
+            labels = list(nt.labels)
+            cut = col.cut(edges, labels=labels).cast(pl.String)
+            if nt.null_as is None:
+                return cut.alias(name)
+            return (
+                pl.when(col.is_null())
+                .then(pl.lit(nt.null_as))
+                .otherwise(cut)
+                .alias(name)
+            )
+
+    raise ValueError(f"{name}: unsupported kind for transform: {spec.kind}")
+
+
+def _transform_exprs(cfg: FeatureGeneratorConfig) -> list[pl.Expr]:
+    return [_transform_expr(s) for s in cfg.used_specs]
 
 
 def add_feature_hash_to_locations(
@@ -37,11 +98,10 @@ def add_feature_hash_to_locations(
     *,
     hash_column: str = "feature_hash",
 ) -> pl.DataFrame:
-    """Apply the same bucketing and ``feature_hash`` as :func:`build_unique_feature_frame`.
+    """Apply transforms and ``feature_hash`` like :func:`build_unique_feature_frame`.
 
-    All columns of ``df`` are kept; feature source columns are overwritten with bucketed
-    values where configured, then ``hash_column`` is appended. Use this key to join the
-    unique feature table back onto every location row.
+    All columns are kept; used feature columns are overwritten with transformed values,
+    then ``hash_column`` is appended.
     """
     cfg = config if isinstance(config, FeatureGeneratorConfig) else load_feature_generator_config(
         config
@@ -51,8 +111,17 @@ def add_feature_hash_to_locations(
         raise ValueError(
             f"DataFrame missing columns required by config: {missing}. Available: {df.columns}"
         )
+    drop_missing = [
+        s.column
+        for s in cfg.features
+        if s.drop_rows_where_value_in and s.column not in df.columns
+    ]
+    if drop_missing:
+        raise ValueError(f"DataFrame missing columns for row drops: {drop_missing}")
+
     subset = list(cfg.source_columns)
-    out = df.with_columns(_bucketed_column_exprs(cfg)).with_columns(
+    df_work = _apply_row_drops(df, cfg)
+    out = df_work.with_columns(_transform_exprs(cfg)).with_columns(
         pl.struct(subset).hash(seed=cfg.hash_seed).alias(hash_column)
     )
     return out
@@ -64,15 +133,11 @@ def build_unique_feature_frame(
     *,
     hash_column: str = "feature_hash",
 ) -> pl.DataFrame:
-    """Select configured columns from parquet, unique rows, seeded hash, rename to labels.
+    """Select used columns from parquet, unique transformed rows, seeded hash, rename to labels.
 
-    Bucketing (see ``column_bucketing`` in YAML) runs **before** hashing, so the struct
-    encodes bucketed values: fewer distinct combinations than raw floats, and the same
-    hash as :func:`add_feature_hash_to_locations` on those columns.
-
-    Rows are sorted lexicographically by the source columns so the table order is stable.
-    ``feature_hash`` is ``UInt64`` from ``pl.struct(...).hash``; identical feature
-    combinations always yield the same hash for a given ``hash_seed``.
+    Transforms run before hashing so the struct encodes post-transform values (same as
+    :func:`add_feature_hash_to_locations`). Rows are sorted lexicographically by source
+    columns for stable order.
     """
     cfg = config if isinstance(config, FeatureGeneratorConfig) else load_feature_generator_config(
         config
@@ -85,11 +150,19 @@ def build_unique_feature_frame(
             f"{pq}: baseline parquet missing columns required by config: {missing}. "
             f"Available: {df.columns}"
         )
+    drop_missing = [
+        s.column
+        for s in cfg.features
+        if s.drop_rows_where_value_in and s.column not in df.columns
+    ]
+    if drop_missing:
+        raise ValueError(f"{pq}: missing columns for row drops: {drop_missing}")
+
     subset = list(cfg.source_columns)
-    out = df.select(_bucketed_column_exprs(cfg)).unique().sort(subset)
-    out = out.with_columns(
-        pl.struct(subset).hash(seed=cfg.hash_seed).alias(hash_column)
-    )
+    df_d = _apply_row_drops(df, cfg)
+    base = df_d.select(subset)
+    out = base.with_columns(_transform_exprs(cfg)).unique().sort(subset)
+    out = out.with_columns(pl.struct(subset).hash(seed=cfg.hash_seed).alias(hash_column))
     rename = dict(cfg.pairs)
     out = out.rename(rename)
     label_cols = list(cfg.feature_labels)

@@ -24,15 +24,14 @@ requires = ["hatchling>=1.24.0"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-only-include = ["feature_generation", "llm_client", "labeling_fish"]
+only-include = ["feature_generation", "llm_client", "goods_labeler", "mod_injector"]
 
 [tool.hatch.build.targets.wheel.force-include]
-"GoodsEvaluator/fish/labeling_fish" = "labeling_fish"
+"mod_templates" = "mod_templates"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# Prefer source under GoodsEvaluator/fish/ over the installed labeling_fish wheel.
-pythonpath = [".", "GoodsEvaluator/fish"]
+pythonpath = ["."]
 markers = [
     "integration: hits real network / local LLM server",
 ]

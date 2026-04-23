@@ -1,21 +1,24 @@
-﻿"""YAML evaluator config: feature column list and hash seed."""
+﻿"""YAML evaluator config: ``location_features`` schema, baseline validation, hash seed."""
 
 from __future__ import annotations
 
 import math
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, get_args
+from typing import Any, Literal, Union, get_args
 
+import polars as pl
 import yaml
 
 DEFAULT_HASH_SEED = 0xA5EEDFEA
 
 _BUCKET_METHODS = frozenset(get_args(Literal["round", "floor"]))
+Kind = Literal["categorical", "boolean", "numeric", "identifier"]
+_NUMERIC_TRANSFORM_TYPES = frozenset({"bucket", "bin", "passthrough"})
 
 
 @dataclass(frozen=True)
-class ColumnBucketSpec:
+class NumericBucketSpec:
     """Quantize a numeric column to a fixed step between min and max (nulls replaced first)."""
 
     step: float
@@ -26,122 +29,400 @@ class ColumnBucketSpec:
 
 
 @dataclass(frozen=True)
-class FeatureGeneratorConfig:
-    """Evaluator-side config: source columns, display names, hash seed, optional bucketing."""
+class NumericBinSpec:
+    """Bin numeric values with ``edges`` (strictly increasing); N edges give N+1 labels."""
 
-    source_columns: tuple[str, ...]
-    feature_labels: tuple[str, ...]
+    edges: tuple[float, ...]
+    labels: tuple[str, ...]
+    null_as: str | None
+
+
+@dataclass(frozen=True)
+class NumericPassthroughSpec:
+    """Keep numeric values as-is for hashing / LLM (optional null fill)."""
+
+    null_as: float | None
+
+
+NumericTransform = Union[NumericBucketSpec, NumericBinSpec, NumericPassthroughSpec]
+
+
+@dataclass(frozen=True)
+class CategoricalSpec:
+    """Map raw parquet strings to displayed strings for hashing + prompts."""
+
+    values: dict[str, str]
+    null_as: str | None
+
+
+@dataclass(frozen=True)
+class BooleanSpec:
+    """Render booleans as strings."""
+
+    true_as: str
+    false_as: str
+    null_as: str | None
+
+
+@dataclass(frozen=True)
+class LocationFeatureSpec:
+    """One parquet column: whether it is used, how it is transformed, optional row drops."""
+
+    column: str
+    used: bool
+    kind: Kind
+    label: str | None
+    categorical: CategoricalSpec | None
+    boolean: BooleanSpec | None
+    numeric: NumericTransform | None
+    drop_rows_where_value_in: tuple[Any, ...]
+
+
+@dataclass(frozen=True)
+class FeatureGeneratorConfig:
+    """All location columns from the baseline (declared order) + hash seed."""
+
+    features: tuple[LocationFeatureSpec, ...]
     hash_seed: int
-    column_buckets: tuple[tuple[str, ColumnBucketSpec], ...]
+
+    @property
+    def used_specs(self) -> tuple[LocationFeatureSpec, ...]:
+        return tuple(f for f in self.features if f.used)
+
+    @property
+    def source_columns(self) -> tuple[str, ...]:
+        return tuple(s.column for s in self.used_specs)
+
+    @property
+    def feature_labels(self) -> tuple[str, ...]:
+        return tuple(str(s.label) for s in self.used_specs)
 
     @property
     def pairs(self) -> tuple[tuple[str, str], ...]:
-        return tuple(zip(self.source_columns, self.feature_labels, strict=True))
+        return tuple((s.column, str(s.label)) for s in self.used_specs)
 
-    def bucket_for(self, source_column: str) -> ColumnBucketSpec | None:
+    @property
+    def column_buckets(self) -> tuple[tuple[str, NumericBucketSpec], ...]:
+        """Legacy surface: numeric ``bucket`` transforms only (tests may tweak harbor step)."""
+        out: list[tuple[str, NumericBucketSpec]] = []
+        for s in self.used_specs:
+            if s.kind == "numeric" and isinstance(s.numeric, NumericBucketSpec):
+                out.append((s.column, s.numeric))
+        return tuple(sorted(out, key=lambda x: x[0]))
+
+    def bucket_for(self, source_column: str) -> NumericBucketSpec | None:
         for name, spec in self.column_buckets:
             if name == source_column:
                 return spec
         return None
 
 
-def load_feature_generator_config(path: Path | str) -> FeatureGeneratorConfig:
-    """Parse ``config.yaml`` ``Features``: a mapping ``source: label`` or a list of one-key dicts."""
-    p = Path(path)
+# Back-compat alias for external code
+ColumnBucketSpec = NumericBucketSpec
+
+
+def load_feature_generator_config(
+    path: Path | str,
+    *,
+    baseline_parquet: Path | str | None = None,
+) -> FeatureGeneratorConfig:
+    """Parse ``location_features`` from YAML and validate against the baseline parquet."""
+    p = Path(path).resolve()
     raw = yaml.safe_load(p.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ValueError(f"Expected mapping at top level in {p}")
-    pairs = _parse_features_list(raw.get("Features") or raw.get("features"), path=p)
+
     seed = raw.get("hash_seed", raw.get("hashSeed", DEFAULT_HASH_SEED))
     if not isinstance(seed, int):
         raise TypeError(f"hash_seed must be int, got {type(seed).__name__}")
-    srcs, labels = zip(*pairs, strict=True)
-    buckets = _parse_column_bucketing(
-        raw.get("column_bucketing") or raw.get("columnBucketing"),
-        feature_sources=set(srcs),
-        path=p,
-    )
-    return FeatureGeneratorConfig(
-        source_columns=tuple(srcs),
-        feature_labels=tuple(labels),
-        hash_seed=seed,
-        column_buckets=buckets,
-    )
 
+    lf = raw.get("location_features") or raw.get("locationFeatures")
+    if not isinstance(lf, dict) or not lf:
+        raise ValueError(f"{p}: 'location_features' must be a non-empty mapping")
 
-def _parse_features_list(
-    features: Any,
-    *,
-    path: Path,
-) -> list[tuple[str, str]]:
-    if isinstance(features, dict) and features:
-        return [(str(k), str(v)) for k, v in features.items()]
-    if not isinstance(features, list) or not features:
+    bp = baseline_parquet
+    if bp is None:
+        bp = _resolve_baseline_parquet(p, raw)
+    else:
+        bp = Path(bp).expanduser().resolve()
+
+    if not bp.is_file():
+        raise FileNotFoundError(f"baseline_parquet for config validation not found: {bp}")
+
+    schema_df = pl.read_parquet(bp)
+    parquet_cols = set(schema_df.columns)
+    config_cols = set(lf.keys())
+
+    missing_in_config = sorted(parquet_cols - config_cols)
+    if missing_in_config:
         raise ValueError(
-            f"{path}: 'Features' must be a non-empty mapping or a list of one-key mappings"
+            f"{p}: location_features missing keys for parquet columns: {missing_in_config}"
         )
-    out: list[tuple[str, str]] = []
-    for i, item in enumerate(features):
-        if not isinstance(item, dict) or len(item) != 1:
-            raise ValueError(
-                f"{path}: Features[{i}] must be a single-key mapping "
-                f"like `source_column: Feature label`, got {item!r}"
-            )
-        (src, label), = item.items()
-        out.append((str(src), str(label)))
-    return out
+    extra_in_config = sorted(config_cols - parquet_cols)
+    if extra_in_config:
+        raise ValueError(
+            f"{p}: location_features has keys not in baseline parquet: {extra_in_config}"
+        )
+
+    features: list[LocationFeatureSpec] = []
+    for col in schema_df.columns:
+        block = lf.get(col)
+        if not isinstance(block, dict):
+            raise TypeError(f"{p}: location_features[{col!r}] must be a mapping")
+        spec = _parse_location_feature(col, block, schema_df[col], path=p)
+        features.append(spec)
+
+    return FeatureGeneratorConfig(features=tuple(features), hash_seed=seed)
 
 
-def _parse_column_bucketing(
-    raw: Any,
+def _resolve_baseline_parquet(config_path: Path, raw: dict[str, Any]) -> Path:
+    base = config_path.parent
+    bq = raw.get("baseline_parquet") or raw.get("baselineParquet")
+    if bq is None or not str(bq).strip():
+        bq = "../../base_data/locations_with_raw_material.parquet"
+    path = Path(str(bq).strip())
+    return path.resolve() if path.is_absolute() else (base / path).resolve()
+
+
+def _parse_location_feature(
+    column: str,
+    block: dict[str, Any],
+    series: pl.Series,
     *,
-    feature_sources: set[str],
     path: Path,
-) -> tuple[tuple[str, ColumnBucketSpec], ...]:
-    if raw is None:
-        return ()
-    if not isinstance(raw, dict):
-        raise TypeError(f"{path}: column_bucketing must be a mapping, got {type(raw).__name__}")
-    out: list[tuple[str, ColumnBucketSpec]] = []
-    for col, spec_raw in raw.items():
-        col_s = str(col)
-        if col_s not in feature_sources:
+) -> LocationFeatureSpec:
+    used_raw = block.get("used")
+    if not isinstance(used_raw, bool):
+        raise TypeError(f"{path}: location_features[{column}].used must be bool")
+
+    kind = block.get("kind")
+    if kind not in get_args(Kind):
+        raise ValueError(
+            f"{path}: location_features[{column}].kind must be one of {list(get_args(Kind))}"
+        )
+    kind_t: Kind = kind  # type: ignore[assignment]
+
+    if used_raw and kind_t == "identifier":
+        raise ValueError(f"{path}: location_features[{column}] cannot use identifier with used: true")
+
+    label_raw = block.get("label")
+    label = None if label_raw is None else str(label_raw).strip() or None
+    if used_raw and not label:
+        raise ValueError(f"{path}: location_features[{column}] has used: true but missing label")
+
+    if not used_raw and label_raw is not None and not label:
+        label = None
+
+    drop_raw = block.get("drop_rows_where_value_in") or block.get("dropRowsWhereValueIn") or []
+    if not isinstance(drop_raw, list):
+        raise TypeError(f"{path}: location_features[{column}].drop_rows_where_value_in must be a list")
+    drop_tuple = tuple(drop_raw)
+
+    dtype = series.dtype
+    _validate_kind_matches_dtype(path, column, kind_t, dtype)
+
+    categorical: CategoricalSpec | None = None
+    boolean: BooleanSpec | None = None
+    numeric: NumericTransform | None = None
+
+    if kind_t == "categorical":
+        val_block = block.get("values")
+        cat_null = block.get("null_as")
+        if val_block is not None and not isinstance(val_block, dict):
+            raise TypeError(f"{path}: location_features[{column}].values must be a mapping or null")
+        raw_map = {str(k): str(v) for k, v in (val_block or {}).items()}
+        null_as = None if cat_null is None else str(cat_null)
+
+        if used_raw:
+            if not raw_map:
+                raise ValueError(f"{path}: location_features[{column}]: used categorical requires values:")
+            uniq = series.drop_nulls().unique()
+            observed = {str(x) for x in uniq.to_list()}
+            mapped_keys = set(raw_map.keys())
+            missing_keys = sorted(observed - mapped_keys)
+            if missing_keys:
+                raise ValueError(
+                    f"{path}: location_features[{column}].values missing keys for observed "
+                    f"non-null values: {missing_keys[:30]}{'...' if len(missing_keys) > 30 else ''}"
+                )
+            extra_keys = sorted(mapped_keys - observed)
+            if extra_keys:
+                raise ValueError(
+                    f"{path}: location_features[{column}].values has keys not present in parquet: "
+                    f"{extra_keys[:20]}{'...' if len(extra_keys) > 20 else ''}"
+                )
+            if series.null_count() > 0 and null_as is None:
+                raise ValueError(
+                    f"{path}: location_features[{column}]: nulls present; set null_as or fill parquet"
+                )
+        categorical = CategoricalSpec(values=raw_map, null_as=null_as)
+
+    elif kind_t == "boolean":
+        ta = block.get("true_as")
+        fa = block.get("false_as")
+        bn = block.get("null_as")
+        if used_raw:
+            if ta is None or fa is None:
+                raise ValueError(
+                    f"{path}: location_features[{column}]: used boolean requires true_as and false_as"
+                )
+            boolean = BooleanSpec(true_as=str(ta), false_as=str(fa), null_as=None if bn is None else str(bn))
+            if series.null_count() > 0 and bn is None:
+                raise ValueError(
+                    f"{path}: location_features[{column}] has null booleans; set null_as or fix parquet"
+                )
+        else:
+            boolean = None
+
+    elif kind_t == "numeric":
+        tf = block.get("transform")
+        if used_raw:
+            if not isinstance(tf, dict):
+                raise ValueError(f"{path}: location_features[{column}]: used numeric requires transform:")
+            numeric = _parse_numeric_transform(tf, path=path, column=column)
+        elif isinstance(tf, dict):
+            numeric = _parse_numeric_transform(tf, path=path, column=column)
+
+    elif kind_t == "identifier":
+        if block.get("values") or block.get("transform") or block.get("true_as"):
             raise ValueError(
-                f"{path}: column_bucketing key {col_s!r} is not a source column listed under Features"
+                f"{path}: location_features[{column}]: identifier must not define values/transform/boolean keys"
             )
-        if not isinstance(spec_raw, dict):
-            raise TypeError(
-                f"{path}: column_bucketing[{col_s!r}] must be a mapping, got {type(spec_raw).__name__}"
+
+    if (
+        used_raw
+        and kind_t == "numeric"
+        and isinstance(numeric, NumericBinSpec)
+        and series.null_count() > 0
+        and numeric.null_as is None
+    ):
+        raise ValueError(
+            f"{path}: location_features[{column}]: numeric bin transform has nulls; set transform.null_as"
+        )
+
+    return LocationFeatureSpec(
+        column=column,
+        used=used_raw,
+        kind=kind_t,
+        label=label,
+        categorical=categorical,
+        boolean=boolean,
+        numeric=numeric,
+        drop_rows_where_value_in=drop_tuple,
+    )
+
+
+def _validate_kind_matches_dtype(p: Path, column: str, kind: Kind, dtype: pl.DataType) -> None:
+    if kind == "boolean":
+        if dtype != pl.Boolean:
+            raise ValueError(f"{p}: column {column} dtype is {dtype}, expected Boolean for kind boolean")
+        return
+    if kind == "numeric":
+        if dtype not in _NUMERIC_DTYPES:
+            raise ValueError(f"{p}: column {column} dtype is {dtype}, expected numeric types for kind numeric")
+        return
+    if kind == "identifier":
+        if dtype not in _IDENTIFIER_DTYPES:
+            raise ValueError(
+                f"{p}: column {column} dtype is {dtype}, expected string or integer for kind identifier"
             )
-        step_any = spec_raw.get("step")
+        return
+    if kind == "categorical":
+        if dtype not in _STRINGLIKE_DTYPES:
+            raise ValueError(
+                f"{p}: column {column} dtype is {dtype}, expected string-like type for kind categorical"
+            )
+
+
+_NUMERIC_DTYPES = frozenset(
+    {
+        pl.Int8,
+        pl.Int16,
+        pl.Int32,
+        pl.Int64,
+        pl.UInt8,
+        pl.UInt16,
+        pl.UInt32,
+        pl.UInt64,
+        pl.Float32,
+        pl.Float64,
+    }
+)
+_STRINGLIKE_DTYPES = frozenset({pl.Utf8, pl.String, pl.Categorical, pl.Enum})
+_IDENTIFIER_DTYPES = _STRINGLIKE_DTYPES | _NUMERIC_DTYPES
+
+
+def _parse_numeric_transform(raw: dict[str, Any], *, path: Path, column: str) -> NumericTransform:
+    t = raw.get("type", "bucket")
+    if str(t).lower() not in _NUMERIC_TRANSFORM_TYPES:
+        raise ValueError(
+            f"{path}: location_features[{column}].transform.type must be one of "
+            f"{sorted(_NUMERIC_TRANSFORM_TYPES)}"
+        )
+    t_lower = str(t).lower()
+    if t_lower == "bucket":
+        step_any = raw.get("step")
         if step_any is None:
-            raise ValueError(f"{path}: column_bucketing[{col_s}] missing required 'step'")
-        try:
-            step_f = float(step_any)
-        except (TypeError, ValueError) as e:
-            raise TypeError(f"{path}: column_bucketing[{col_s}].step must be numeric") from e
+            raise ValueError(f"{path}: location_features[{column}].transform missing 'step'")
+        step_f = float(step_any)
         if not math.isfinite(step_f) or step_f <= 0:
-            raise ValueError(f"{path}: column_bucketing[{col_s}].step must be a finite number > 0")
-        lo = float(spec_raw.get("min", spec_raw.get("lo", 0.0)))
-        hi = float(spec_raw.get("max", spec_raw.get("hi", 1.0)))
-        null_as = float(spec_raw.get("null_as", spec_raw.get("null_value", 0.0)))
-        method = str(spec_raw.get("method", "round")).lower()
+            raise ValueError(f"{path}: location_features[{column}].transform.step must be finite and > 0")
+        lo = float(raw.get("min", raw.get("lo", 0.0)))
+        hi = float(raw.get("max", raw.get("hi", 1.0)))
+        null_as = float(raw.get("null_as", raw.get("null_value", 0.0)))
+        method = str(raw.get("method", "round")).lower()
         if method not in _BUCKET_METHODS:
             raise ValueError(
-                f"{path}: column_bucketing[{col_s}].method must be one of {sorted(_BUCKET_METHODS)}, got {method!r}"
+                f"{path}: location_features[{column}].transform.method must be one of "
+                f"{sorted(_BUCKET_METHODS)}"
             )
         if lo >= hi:
-            raise ValueError(f"{path}: column_bucketing[{col_s}]: require min < max, got {lo} and {hi}")
-        out.append(
-            (
-                col_s,
-                ColumnBucketSpec(
-                    step=step_f,
-                    lo=lo,
-                    hi=hi,
-                    null_as=null_as,
-                    method=method,  # type: ignore[arg-type]
-                ),
+            raise ValueError(
+                f"{path}: location_features[{column}].transform: require min < max, got {lo} and {hi}"
             )
+        return NumericBucketSpec(step=step_f, lo=lo, hi=hi, null_as=null_as, method=method)  # type: ignore[arg-type]
+
+    if t_lower == "passthrough":
+        na = raw.get("null_as")
+        return NumericPassthroughSpec(null_as=None if na is None else float(na))
+
+    # bin
+    edges_raw = raw.get("edges")
+    labels_raw = raw.get("labels")
+    null_bin = raw.get("null_as")
+    if not isinstance(edges_raw, list) or len(edges_raw) < 1:
+        raise ValueError(f"{path}: location_features[{column}].transform.edges must be a non-empty list")
+    edges: list[float] = []
+    for i, e in enumerate(edges_raw):
+        try:
+            edges.append(float(e))
+        except (TypeError, ValueError) as exc:
+            raise TypeError(
+                f"{path}: location_features[{column}].transform.edges[{i}] must be numeric"
+            ) from exc
+    for i in range(1, len(edges)):
+        if edges[i] <= edges[i - 1]:
+            raise ValueError(f"{path}: location_features[{column}].transform.edges must be strictly increasing")
+    labels: list[str] = []
+    if isinstance(labels_raw, list) and labels_raw:
+        labels = [str(x) for x in labels_raw]
+    if len(labels) != len(edges) + 1:
+        raise ValueError(
+            f"{path}: location_features[{column}].transform.labels must have len(edges)+1 entries "
+            f"(got {len(labels)} labels for {len(edges)} edges)"
         )
-    return tuple(sorted(out, key=lambda x: x[0]))
+    return NumericBinSpec(
+        edges=tuple(edges),
+        labels=tuple(labels),
+        null_as=None if null_bin is None else str(null_bin),
+    )
+
+
+def _bucket_expr(col: pl.Expr, spec: NumericBucketSpec) -> pl.Expr:
+    x = col.fill_null(spec.null_as)
+    inv = 1.0 / spec.step
+    if spec.method == "round":
+        y = (x * inv).round() / inv
+    else:
+        y = (x * inv).floor() / inv
+    return y.clip(spec.lo, spec.hi)

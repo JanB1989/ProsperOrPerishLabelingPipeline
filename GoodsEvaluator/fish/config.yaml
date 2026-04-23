@@ -1,5 +1,19 @@
-﻿# Optional: passed to Polars pl.struct(...).hash(seed=...); same seed + same row => same hash.
+﻿# -----------------------------------------------------------------------------
+# Goods evaluator schema (fish)
+#
+# ``location_features`` lists every column in baseline_parquet with original names.
+# - ``used: true`` columns are transformed, hashed together (feature_hash), and shown to the LLM.
+# - Changing transforms or ``hash_seed`` changes feature_hash — existing OpenSkill runs become
+#   incompatible unless you reset_data / use a fresh goods_data_dir.
+# -----------------------------------------------------------------------------
+
+trade_good: fish
+
+# Passed to Polars pl.struct(...).hash(seed=...); same seed + same transformed row => same hash.
 hash_seed: 913347232
+
+# Production OpenSkill + LLM round log (one row per call) under goods_data_dir.
+runs_filename: fish_ranking_runs.parquet
 
 # Output dir for fish_ranking_runs.parquet (relative to this YAML if not absolute).
 goods_data_dir: ../../goods_data/fish
@@ -15,24 +29,153 @@ baseline_parquet: ../../base_data/locations_with_raw_material.parquet
 # Sliding window K for OpenSkill pair suggestions (see GoodsModels/wheat openskill_test.ipynb).
 openskill_window_size: 5
 
-# Snap listed float columns to a grid (after filling nulls). method: round = nearest step; floor = lower bin edge.
-column_bucketing:
-  natural_harbor_suitability:
-    step: 0.25
-    min: 0.0
-    max: 1.0
-    null_as: 0.0
-    method: round
+location_features:
+  location_id:
+    used: false
+    kind: identifier
 
-Features:
-  topography: Predominant Location Topography
-  vegetation: Predominant Location Vegetation
-  climate: Predominant Location Climate
-  is_coastal: Location has Maritime Coastline
-  natural_harbor_suitability: Maritime Coastline natural harbor suitability (0.00 not accessible to 1.00 perfectly accessible)
-  is_adjacent_to_lake: Location has a freshwater Lake
-  has_river: Location has a river
-  maximum_winter_magnitude: Worst possible winter magnitude that can happen in the location
+  location_tag:
+    used: false
+    kind: identifier
+
+  province:
+    used: false
+    kind: categorical
+
+  area:
+    used: false
+    kind: categorical
+
+  region:
+    used: false
+    kind: categorical
+
+  macro_region:
+    used: false
+    kind: categorical
+
+  super_region:
+    used: false
+    kind: categorical
+
+  named_location_hex:
+    used: false
+    kind: identifier
+
+  is_coastal:
+    used: true
+    kind: boolean
+    label: Location has Maritime Coastline
+    true_as: "yes"
+    false_as: "no"
+
+  topography:
+    used: true
+    kind: categorical
+    label: Predominant Location Topography
+    values:
+      atoll: atoll
+      flatland: flatland
+      hills: hills
+      mountain_wasteland: mountain wasteland
+      mountains: mountains
+      plateau: plateau
+      wetlands: wetlands
+
+  vegetation:
+    used: true
+    kind: categorical
+    label: Predominant Location Vegetation
+    values:
+      desert: desert
+      farmland: farmland
+      forest: forest
+      grasslands: grasslands
+      jungle: jungle
+      sparse: sparse
+      woods: woods
+
+  climate:
+    used: true
+    kind: categorical
+    label: Predominant Location Climate
+    values:
+      arctic: arctic
+      arid: arid
+      cold_arid: cold arid
+      continental: continental
+      mediterranean: mediterranean
+      oceanic: oceanic
+      subtropical: subtropical
+      tropical: tropical
+
+  religion:
+    used: false
+    kind: categorical
+
+  culture:
+    used: false
+    kind: categorical
+
+  raw_material:
+    used: false
+    kind: categorical
+
+  natural_harbor_suitability:
+    used: true
+    kind: numeric
+    label: Maritime Coastline natural harbor suitability (0.00 not accessible to 1.00 perfectly accessible)
+    transform:
+      type: bucket
+      step: 0.25
+      min: 0.0
+      max: 1.0
+      null_as: 0.0
+      method: round
+
+  modifier:
+    used: false
+    kind: categorical
+
+  climate_winter:
+    used: false
+    kind: categorical
+
+  has_winter:
+    used: false
+    kind: boolean
+
+  has_river:
+    used: true
+    kind: boolean
+    label: Location has a river
+    true_as: "yes"
+    false_as: "no"
+
+  is_adjacent_to_lake:
+    used: true
+    kind: boolean
+    label: Location has a freshwater Lake
+    true_as: "yes"
+    false_as: "no"
+
+  location_size:
+    used: false
+    kind: numeric
+
+  soil_quality:
+    used: false
+    kind: categorical
+
+  maximum_winter_magnitude:
+    used: true
+    kind: categorical
+    label: Worst possible winter magnitude that can happen in the location
+    values:
+      mild: mild
+      none: none
+      normal: normal
+      severe: severe
 
 
 labeling_model_config:
@@ -41,7 +184,7 @@ labeling_model_config:
    api_key: lm-studio
    # Cold-start / fallback N (also the initial prompt size until history exists).
    canditates_per_prompt: 5
-   # Adaptive prompt-size bounds. The controller in labeling_fish.adaptive_n widens N
+   # Adaptive prompt-size bounds. The controller in goods_labeler.adaptive_n widens N
    # toward _max when the LLM agrees with the current mu-prior (decisive), and narrows
    # toward _min when it flip-flops (contested pairs get drilled 1-on-1 for max compute).
    candidates_per_prompt_min: 2
@@ -56,8 +199,8 @@ labeling_model_config:
    llm_retry_backoff: 1.0
 
 
-# Used only with ``python -m labeling_fish --stability``: same prompt repeated N times
-# (separate Parquet, no OpenSkill updates on fish_ranking_runs). Ignored for normal labeling.
+# Used only with ``python -m goods_labeler --stability``: same prompt repeated N times
+# (separate Parquet, no OpenSkill updates on production runs file). Ignored for normal labeling.
 # Set identical_prompt_repeats >= 1 before using --stability. Alias: "runs" = identical_prompt_repeats.
 testing_config:
   identical_prompt_repeats: 0

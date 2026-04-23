@@ -17,8 +17,9 @@ class LabelingModelConfig:
     ``candidates_per_prompt`` is the **initial / cold-start / fallback** N used when the
     adaptive controller cannot decide (no history, or pool still contains any unplayed
     tag). ``candidates_per_prompt_min``/``_max`` bound the dynamic range; see
-    :mod:`labeling_fish.adaptive_n`. ``adaptive_history_rounds`` is the rolling window
-    over ``fish_ranking_runs.parquet`` used to compute per-tag LLM/mu-prior upset rates.
+    :mod:`goods_labeler.adaptive_n`. ``adaptive_history_rounds`` is the rolling window
+    over the ranking-runs Parquet (see ``runs_filename`` in the evaluator YAML) used to
+    compute per-tag LLM/mu-prior upset rates.
     """
 
     model_name: str
