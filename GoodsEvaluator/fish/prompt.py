@@ -1,4 +1,4 @@
-﻿"""Fish-specific ranking prompt (per-good ``prompt.py`` beside ``config.yaml``)."""
+﻿"""Per-good ranking prompt (``prompt.py`` beside ``config.yaml``; ``trade_good`` from YAML)."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ def build_user_message(
     trade_good: str,
 ) -> str:
     """*shuffled_tags[i]* is line option *i+1*; the model returns a permutation of 1..*n* (best first)."""
-    _ = trade_good  # fish wording below is fixed; other goods override in their own prompt.py
+    tg = (trade_good or "good").strip().lower()
     if len(shuffled_tags) != n:
         raise ValueError("shuffled line count mismatch")
     if "location_tag" not in df.columns:
@@ -26,10 +26,11 @@ def build_user_message(
     lines: list[str] = []
     lines.append(
         "Task: You are estimating which real-world map locations are most likely to "
-        "support *abundant fish* as a good (fishery / marine and freshwater catch potential). "
-        "This is about the amount of fish producable with 1400-1600 technology."
+        f"support abundant production or natural abundance of the trade good **{tg}** "
+        "(interpreted as for EU5-style raw-material / location productivity). "
+        f"This is about the amount of **{tg}** producible or available with 1400-1600 technology. "
         "Using only the attributes shown, output a full ranking of the line numbers from "
-        "MOST fish abundance to LEAST. Do not use outside geographic knowledge; reason only "
+        f"MOST **{tg}** potential to LEAST. Do not use outside geographic knowledge; reason only "
         "from the text below."
     )
     lines.append("")
@@ -39,7 +40,7 @@ def build_user_message(
         row = by_tag.get(tag)
         if row is None:
             raise KeyError(f"location_tag {tag!r} not in ranking pool")
-        block: list[str] = [f"— Option {k} (internal id: {tag}) —"]
+        block: list[str] = [f"— Option {k} —"]
         for src, disp in features.pairs:
             v = row.get(src)
             block.append(f"  {disp}: {v}")
@@ -50,7 +51,10 @@ def build_user_message(
     lines.append(
         '{"ranking": [<line numbers from best to worst, e.g. if option 3 is best then 1 next, you write [3,1,...]>] }'
     )
-    lines.append("The `ranking` array must be a permutation of: " f"{list(range(1, n + 1))}.")
+    lines.append(
+        "The `ranking` array must be a permutation of the integers 1 through N, "
+        "where N is the number of options above."
+    )
 
     return "\n".join(lines)
 

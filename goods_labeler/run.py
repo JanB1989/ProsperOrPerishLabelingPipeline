@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import random
+import sys
 import time
 from pathlib import Path
 from typing import Any
+
+from feature_generation.config import FeatureGeneratorConfig
 
 from openskill.models import PlackettLuce
 
@@ -38,6 +41,8 @@ from .persist import (
     next_round_index,
     utcnow,
 )
+from . import session_context as _session_ctx
+from .calibration import CalibrationResult
 
 
 def execute_labeling_request(
@@ -164,6 +169,7 @@ def run_for_default_config(
     *,
     rng: random.Random | None = None,
     reset_data_override: bool | None = None,
+    ignore_stale_calibration: bool = False,
 ) -> dict[str, Any]:
     """
     One production round: same as :func:`run_labeling_once` after optional data reset.
@@ -178,7 +184,12 @@ def run_for_default_config(
     do_reset = paths.reset_data if reset_data_override is None else reset_data_override
     if do_reset:
         clear_goods_data_parquets(paths.goods_data_dir)
-    return run_labeling_once(yp, rng=rng, _paths=paths)
+    return run_labeling_once(
+        yp,
+        rng=rng,
+        _paths=paths,
+        ignore_stale_calibration=ignore_stale_calibration,
+    )
 
 
 def run_labeling_round(
@@ -186,6 +197,7 @@ def run_labeling_round(
     *,
     rng: random.Random | None = None,
     _paths: LabelingPaths | None = None,
+    ignore_stale_calibration: bool = False,
 ) -> tuple[dict[str, Any], PreparedLabelingRequest, dict[str, float]]:
     """
     One production round with timing splits: prepare wall, execute wall, total wall.
@@ -196,6 +208,14 @@ def run_labeling_round(
     paths = _paths if _paths is not None else load_labeling_config(yp)
     fcfg, llm_cfg = feature_and_llm_config(yp)
     rng = rng or random.Random()
+    if not _session_ctx.is_calibration_session_configured():
+        fatal, warn = _setup_calibration_session(
+            yp, paths, fcfg, llm_cfg, ignore_stale=ignore_stale_calibration
+        )
+        if fatal:
+            raise RuntimeError(fatal)
+        if warn:
+            print(warn)
     t0 = time.perf_counter()
     prepared = prepare_labeling_request(yp, fcfg, llm_cfg, paths, rng=rng)
     t_prep = time.perf_counter() - t0
@@ -221,6 +241,92 @@ _SNAPSHOT_EVERY = 10  # rounds between full leaderboard + distribution prints
 _TREND_WINDOWS = (10, 25)  # look-back windows (rounds) for sigma-reduction trend on exit
 
 
+def _tags_from_pair_matchup_count(m: int) -> int:
+    """Solve ``n*(n-1)/2 = m`` for positive *n* (full OpenSkill pool size)."""
+    if m <= 0:
+        return 0
+    disc = 1 + 8 * m
+    return int((1.0 + disc**0.5) / 2.0)
+
+
+def ensure_production_calibration_loaded(
+    config_yaml: Path | str,
+    *,
+    ignore_stale_calibration: bool = False,
+) -> None:
+    """
+    Load ``calibration.yaml`` into :mod:`goods_labeler.session_context` if not already configured.
+
+    Used by :func:`preview_prompt` so previews match production prompt-size selection.
+    Raises :exc:`RuntimeError` on fatal fingerprint mismatch (same as production session).
+    """
+    if _session_ctx.is_calibration_session_configured():
+        return
+    yp = Path(config_yaml)
+    paths = load_labeling_config(yp)
+    fcfg, llm_cfg = feature_and_llm_config(yp)
+    fatal, warn = _setup_calibration_session(
+        yp, paths, fcfg, llm_cfg, ignore_stale=ignore_stale_calibration
+    )
+    if fatal:
+        raise RuntimeError(fatal)
+    if warn:
+        print(warn)
+
+
+def _setup_calibration_session(
+    yp: Path,
+    paths: LabelingPaths,
+    fcfg: FeatureGeneratorConfig,
+    llm_cfg: LabelingModelConfig,
+    *,
+    ignore_stale: bool,
+) -> tuple[str | None, str | None]:
+    """
+    Validate ``calibration.yaml`` and configure :mod:`goods_labeler.session_context`.
+
+    Returns ``(fatal_error_message, warn_message)``.
+    """
+    from .calibration import validate_production_calibration
+
+    res, use_cal, msg = validate_production_calibration(
+        yp, paths, fcfg, llm_cfg, ignore_stale=ignore_stale
+    )
+    if msg is not None and res is None and not use_cal:
+        return msg, None
+    warn = (
+        f"[session] ignoring stale calibration.yaml fingerprint ({msg})"
+        if (msg is not None and use_cal and res is not None)
+        else None
+    )
+    _session_ctx.configure_production_calibration(res, use_calibrated=use_cal)
+    return None, warn
+
+
+def _print_calibration_session_header(paths: LabelingPaths, cal: CalibrationResult) -> None:
+    full_n = _tags_from_pair_matchup_count(int(cal.full_1v1_matchups))
+    age_h = 0.0
+    if paths.calibration_yaml.is_file():
+        age_h = (time.time() - paths.calibration_yaml.stat().st_mtime) / 3600.0
+    parts_ir: list[str] = []
+    for nv in sorted(cal.per_n):
+        st = cal.per_n[nv]
+        parts_ir.append(f"N={nv}:{st.info_rate:.3f}")
+    ir_line = "  ".join(parts_ir) if parts_ir else "(no per-N data)"
+    eta = cal.eta_full_1v1_at_recommended_hours
+    eta_txt = f"{eta:.1f}h" if eta is not None else "n/a"
+    print(
+        f"[session] calibration: age={age_h:.2f}h  n2_baseline={cal.n2_self_consistency:.3f}  "
+        f"recommended_static_N={cal.recommended_n_static}  "
+        f"full_tag_pool={full_n}  full_1v1_matchups={cal.full_1v1_matchups}"
+    )
+    print(f"[session] expected pair yield/s (static curve):  {ir_line}")
+    print(
+        f"[session] ETA full 1v1 coverage @ recommended N (heuristic): ~{eta_txt} wall "
+        f"(uses measured info_rate; sampler differs from full round-robin)"
+    )
+
+
 def _print_full_snapshot(ratings: dict[str, Any], runs_df: Any, trade_good: str) -> None:
     n_ok, n_all = count_parse_ok_runs(runs_df)
     print(f"  runs logged: {n_all} total, {n_ok} parse_ok")
@@ -234,6 +340,7 @@ def run_labeling_session(
     rng: random.Random | None = None,
     reset_data_override: bool | None = None,
     verbose: bool = False,
+    ignore_stale_calibration: bool = False,
 ) -> None:
     """
     Continuous production labeling until Ctrl+C. Appends to Parquet each round; safe to resume.
@@ -251,8 +358,32 @@ def run_labeling_session(
         n_del = clear_goods_data_parquets(paths.goods_data_dir)
         print(f"[session] reset_data: removed {n_del} parquet file(s) under {paths.goods_data_dir}")
 
-    _fcfg, llm_cfg = feature_and_llm_config(yp)
+    fcfg, llm_cfg = feature_and_llm_config(yp)
     rng = rng or random.Random()
+    _session_ctx.clear_production_calibration()
+    fatal, warn = _setup_calibration_session(
+        yp, paths, fcfg, llm_cfg, ignore_stale=ignore_stale_calibration
+    )
+    if fatal:
+        print(f"[session] ERROR: {fatal}", file=sys.stderr)
+        print(
+            "[session] Run: uv run python -m goods_labeler --config <evaluator.yaml> --calibrate",
+            file=sys.stderr,
+        )
+        return
+    if warn:
+        print(warn)
+
+    cal, use_cal = _session_ctx.get_production_calibration()
+    if use_cal and cal is not None:
+        _print_calibration_session_header(paths, cal)
+    else:
+        print(
+            "[session] no calibration.yaml or not using calibrated scheduler: "
+            "legacy adaptive_n (upset-rate). For calibrated scheduling run: "
+            "python -m goods_labeler --config ... --calibrate"
+        )
+
     session_t0 = time.perf_counter()
     rounds_done = 0
     sum_llm_s = 0.0
@@ -277,7 +408,12 @@ def run_labeling_session(
 
     try:
         while True:
-            row, prepared, timing = run_labeling_round(yp, rng=rng, _paths=paths)
+            row, prepared, timing = run_labeling_round(
+                yp,
+                rng=rng,
+                _paths=paths,
+                ignore_stale_calibration=ignore_stale_calibration,
+            )
             rounds_done += 1
             ridx = row.get("round_index")
             llm_s = float(row.get("response_time_s") or 0.0)
@@ -302,12 +438,21 @@ def run_labeling_session(
             )
             if adapt.get("struggle") is not None:
                 struggle_history.append(float(adapt["struggle"]))
+            elif adapt.get("best_score") is not None:
+                struggle_history.append(float(adapt["best_score"]))
             mode = adapt.get("mode", "?")
-            struggle_txt = (
-                f", struggle={adapt['struggle']:.2f}"
-                if adapt.get("struggle") is not None
-                else ""
-            )
+            struggle_txt = ""
+            if mode == "calibrated":
+                bits: list[str] = []
+                if adapt.get("best_score") is not None:
+                    bits.append(f"score={float(adapt['best_score']):.3f}")
+                if adapt.get("fidelity_k") is not None:
+                    bits.append(f"fid={float(adapt['fidelity_k']):.3f}")
+                if adapt.get("contention_k") is not None:
+                    bits.append(f"cont={float(adapt['contention_k']):.3f}")
+                struggle_txt = ", " + ", ".join(bits) if bits else ""
+            elif adapt.get("struggle") is not None:
+                struggle_txt = f", struggle={float(adapt['struggle']):.2f}"
 
             print(
                 f"[round {ridx}] {'ok' if ok else 'FAIL'}  "
@@ -349,7 +494,7 @@ def run_labeling_session(
             parts = [f"avg_n={avg_n:.2f}", f"avg_n_last25r={avg_n_recent:.2f}"]
             if struggle_history:
                 recent_s = struggle_history[-min(25, len(struggle_history)) :]
-                parts.append(f"avg_struggle={sum(recent_s) / len(recent_s):.3f}")
+                parts.append(f"avg_signal={sum(recent_s) / len(recent_s):.3f}")
             mode_summary = ",".join(
                 f"{m}={mode_counts[m]}"
                 for m in sorted(mode_counts, key=lambda x: -mode_counts[x])
@@ -379,6 +524,7 @@ def run_labeling_once(
     *,
     rng: random.Random | None = None,
     _paths: LabelingPaths | None = None,
+    ignore_stale_calibration: bool = False,
 ) -> dict[str, Any]:
     """
     One production LLM call: OpenSkill, shuffle, log to runs Parquet,
@@ -388,6 +534,13 @@ def run_labeling_once(
     paths = _paths if _paths is not None else load_labeling_config(yp)
     fcfg, llm_cfg = feature_and_llm_config(yp)
     rng = rng or random.Random()
+    fatal, warn = _setup_calibration_session(
+        yp, paths, fcfg, llm_cfg, ignore_stale=ignore_stale_calibration
+    )
+    if fatal:
+        raise RuntimeError(fatal)
+    if warn:
+        print(warn)
     prepared = prepare_labeling_request(
         yp, fcfg, llm_cfg, paths, rng=rng
     )

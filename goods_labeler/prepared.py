@@ -15,7 +15,9 @@ from feature_generation.config import FeatureGeneratorConfig
 from feature_generation.baseline_parquet import add_feature_hash_to_locations
 from llm_client.config import LabelingModelConfig
 
+from . import session_context as _session_calibration
 from .adaptive_n import choose_prompt_size, per_tag_upset_stats
+from .calibrated_adaptive_n import choose_prompt_size_calibrated, cold_start_any_default_sigma
 from .canonical_features import FeatureCanonicalMaps, feature_canonical_maps_from_frame
 from .config import LabelingPaths
 from .openskill_state import (
@@ -55,6 +57,77 @@ def _fingerprint_messages(messages: list[dict[str, str]]) -> str:
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
 
+def _load_baseline_for_prompt(
+    config_yaml: Path,
+    fcfg: FeatureGeneratorConfig,
+    paths: LabelingPaths,
+) -> tuple[pl.DataFrame, FeatureCanonicalMaps, list[str], dict[str, int]]:
+    bp = paths.baseline_parquet
+    if not bp.is_file():
+        raise FileNotFoundError(f"baseline_parquet not found: {bp}")
+    need_cols = ["location_tag", *fcfg.source_columns]
+    df0 = pl.read_parquet(bp, columns=need_cols)
+    missing = [c for c in need_cols if c not in df0.columns]
+    if missing:
+        raise ValueError(f"{bp}: missing columns {missing}; have {df0.columns}")
+    df = add_feature_hash_to_locations(df0, config_yaml, hash_column="feature_hash")
+    fc = feature_canonical_maps_from_frame(df)
+    all_tags = list(fc.canonical_tags)
+    tmap = fc.canonical_tag_to_hash
+    return df, fc, all_tags, tmap
+
+
+def build_static_ranking_request(
+    config_yaml: Path,
+    fcfg: FeatureGeneratorConfig,
+    llm_cfg: LabelingModelConfig,
+    paths: LabelingPaths,
+    *,
+    rng: random.Random,
+    shuffled_tags: list[str],
+) -> PreparedLabelingRequest:
+    """
+    Build one ranking prompt for an explicit tag order (no OpenSkill sampling).
+
+    *shuffled_tags* is the line order shown to the model (length = *n*). ``llm_cfg`` is
+    accepted for API symmetry; static prompts do not depend on adaptive bounds.
+    """
+    _ = (llm_cfg, rng)  # shuffle order is caller-owned; rng kept for API symmetry
+    df, fc, all_tags, tmap = _load_baseline_for_prompt(config_yaml, fcfg, paths)
+    shuf = list(shuffled_tags)
+    n = len(shuf)
+    if n < 2:
+        raise ValueError("build_static_ranking_request needs at least 2 tags")
+    bad = [t for t in shuf if t not in tmap]
+    if bad:
+        raise KeyError(f"tags not in baseline pool: {bad[:5]!r}")
+    hashes = [tmap[tag] for tag in shuf]
+    prompt_mod = load_prompt_module(paths.config_dir)
+    user = prompt_mod.build_user_message(
+        n=n,
+        shuffled_tags=shuf,
+        df=df,
+        features=fcfg,
+        trade_good=paths.trade_good,
+    )
+    messages = [
+        {"role": "system", "content": prompt_mod.system_message()},
+        {"role": "user", "content": user},
+    ]
+    return PreparedLabelingRequest(
+        messages=messages,
+        n=n,
+        shuff_tags=shuf,
+        shuffled_input_hashes=hashes,
+        hash_seed=fcfg.hash_seed,
+        all_tags=tuple(all_tags),
+        feature_canonical_maps=fc,
+        prompt_sha256=_fingerprint_messages(messages),
+        picked_tag_feature_hash=dict(zip(shuf, hashes, strict=True)),
+        adaptive_n_debug={"mode": "static"},
+    )
+
+
 def prepare_labeling_request(
     config_yaml: Path,
     fcfg: FeatureGeneratorConfig,
@@ -70,18 +143,7 @@ def prepare_labeling_request(
     n_initial = llm_cfg.candidates_per_prompt
     n_min = llm_cfg.candidates_per_prompt_min
     n_max = llm_cfg.candidates_per_prompt_max
-    bp = paths.baseline_parquet
-    if not bp.is_file():
-        raise FileNotFoundError(f"baseline_parquet not found: {bp}")
-    need_cols = ["location_tag", *fcfg.source_columns]
-    df0 = pl.read_parquet(bp, columns=need_cols)
-    missing = [c for c in need_cols if c not in df0.columns]
-    if missing:
-        raise ValueError(f"{bp}: missing columns {missing}; have {df0.columns}")
-    df = add_feature_hash_to_locations(df0, config_yaml, hash_column="feature_hash")
-    fc = feature_canonical_maps_from_frame(df)
-    all_tags = list(fc.canonical_tags)
-    tmap = fc.canonical_tag_to_hash
+    df, fc, all_tags, tmap = _load_baseline_for_prompt(config_yaml, fcfg, paths)
     norm = fc.normalize_ranking_tags
 
     runs = load_runs(paths.runs_parquet)
@@ -113,15 +175,37 @@ def prepare_labeling_request(
         normalize_ranking_tags=norm,
         window=llm_cfg.adaptive_history_rounds,
     )
-    n, adaptive_debug = choose_prompt_size(
-        candidate_pool,
-        stats,
-        ratings,
-        n_min=n_min,
-        n_initial=n_initial,
-        n_max=n_max,
-        base_sigma=base_sigma,
-    )
+    cal, use_cal = _session_calibration.get_production_calibration()
+    if cold_start_any_default_sigma(candidate_pool, ratings, base_sigma=base_sigma):
+        n = min(n_max, len(candidate_pool))
+        adaptive_debug = {
+            "mode": "cold-start",
+            "pool_size": len(candidate_pool),
+            "n_min": n_min,
+            "n_max": n_max,
+        }
+    elif use_cal and cal is not None and cal.per_n:
+        model_pl = PlackettLuce()
+        n, adaptive_debug = choose_prompt_size_calibrated(
+            candidate_pool,
+            ratings,
+            model_pl,
+            cal,
+            n_min=n_min,
+            n_max=n_max,
+            base_sigma=base_sigma,
+            alpha=cal.alpha,
+        )
+    else:
+        n, adaptive_debug = choose_prompt_size(
+            candidate_pool,
+            stats,
+            ratings,
+            n_min=n_min,
+            n_initial=n_initial,
+            n_max=n_max,
+            base_sigma=base_sigma,
+        )
     picked = candidate_pool[:n]
     shuf = shuffled_presentation(picked, rng)
     bad = [t for t in shuf if t not in tmap]

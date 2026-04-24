@@ -51,10 +51,18 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
         if not g.evaluator_config.is_file():
             raise FileNotFoundError(f"evaluator config not found: {g.evaluator_config}")
         mode, scale_args = _scale_for_good(cfg, g, cli_scale)
+        mmr_mean_center = bool(cfg.defaults.get("mmr_mean_center", True))
         mmr_t = compute_mmr_table(g.evaluator_config, baseline=baseline)
         broad = broadcast_to_locations(baseline, g.evaluator_config, mmr_t)
         check_hash_broadcast_consistency(broad)
-        scaled = apply_scale(broad, mode=mode, mmr_col="mmr", out_col="productivity", **scale_args)
+        scaled = apply_scale(
+            broad,
+            mode=mode,
+            mmr_col="mmr",
+            out_col="productivity",
+            mmr_mean_center=mmr_mean_center,
+            **scale_args,
+        )
         sc = scaled.with_columns(pl.lit(g.trade_good).alias("good"))
         keep = [
             c

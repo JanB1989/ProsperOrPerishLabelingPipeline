@@ -116,6 +116,19 @@ class FeatureGeneratorConfig:
                 return spec
         return None
 
+    def numeric_bucket_spec_for_column(self, column: str) -> NumericBucketSpec | None:
+        """Return bucket spec for ``column`` if it is numeric with a bucket transform.
+
+        Scans all declared features (including ``used: false``), unlike :meth:`bucket_for`.
+        """
+        for spec in self.features:
+            if spec.column != column:
+                continue
+            if spec.kind == "numeric" and isinstance(spec.numeric, NumericBucketSpec):
+                return spec.numeric
+            return None
+        return None
+
 
 # Back-compat alias for external code
 ColumnBucketSpec = NumericBucketSpec

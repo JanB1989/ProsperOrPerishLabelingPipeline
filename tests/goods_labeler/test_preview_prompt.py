@@ -21,10 +21,10 @@ def test_preview_prompt_fish_nonempty():
     if not baseline.is_file():
         pytest.skip(f"baseline parquet missing: {baseline}")
 
-    r = preview_prompt(paths_yaml, seed=42)
+    r = preview_prompt(paths_yaml, seed=42, ignore_stale_calibration=True)
     assert r.system.strip()
     assert r.user.strip()
     assert "Task:" in r.user
-    assert 2 <= r.n <= 11
+    assert 2 <= r.n <= 15
     assert len(r.shuffled_tags) == r.n
     assert len(r.prompt_sha256) == 64

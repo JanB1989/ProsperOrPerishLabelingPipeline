@@ -114,6 +114,7 @@ def scores_for_good(
     baseline_parquet: Path | None = None,
     scale: ScaleMode = "rank_uniform",
     scale_args: dict[str, object] | None = None,
+    mmr_mean_center: bool = True,
 ) -> pl.DataFrame:
     lp = load_labeling_config(evaluator_yaml)
     base_path = baseline_parquet if baseline_parquet is not None else lp.baseline_parquet
@@ -125,6 +126,7 @@ def scores_for_good(
         mode=scale,
         mmr_col="mmr",
         out_col="productivity",
+        mmr_mean_center=mmr_mean_center,
         **(scale_args or {}),
     )
     out = scaled.with_columns(pl.lit(lp.trade_good).alias("good"))

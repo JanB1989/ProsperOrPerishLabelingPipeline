@@ -22,11 +22,19 @@ reset_data: false
 # Denormalized label rows (one row per location per successful ranking) under goods_data_dir.
 results_filename: fish_labels.parquet
 
+# Defaults for ``python -m goods_labeler --calibrate`` (CLI flags override).
+# ``grid``: prompt sizes N tested during the sweep (edit per good if needed).
+calibration_config:
+  budget_seconds: 1200
+  pool_size: 19
+  grid: [2, 4, 7, 10, 13, 17, 19]
+  alpha: 2.0
+
 # Per-location baseline for features + OpenSkill pool (same as fish_features.ipynb).
 # OpenSkill players = unique feature_hashes (one canonical location_tag per hash); old runs with arbitrary tags normalize on rebuild. reset_data clears parquets for a fully fresh slate.
 baseline_parquet: ../../base_data/locations_with_raw_material.parquet
 
-# Sliding window K for OpenSkill pair suggestions (see GoodsModels/wheat openskill_test.ipynb).
+# Sliding window K for OpenSkill pair suggestions (see GoodsModels/fish openskill_test.ipynb).
 openskill_window_size: 5
 
 location_features:
@@ -166,6 +174,16 @@ location_features:
   soil_quality:
     used: false
     kind: categorical
+    label: The predominant quality of the soil in the location
+    values:
+      soil_average: soil average
+      soil_awful: soil awful
+      soil_barren: soil barren
+      soil_excellent: soil excellent
+      soil_good: soil good
+      soil_permafrost: soil permafrost
+      soil_poor: soil poor
+      soil_verypoor: soil very poor
 
   maximum_winter_magnitude:
     used: true
@@ -188,7 +206,7 @@ labeling_model_config:
    # toward _max when the LLM agrees with the current mu-prior (decisive), and narrows
    # toward _min when it flip-flops (contested pairs get drilled 1-on-1 for max compute).
    candidates_per_prompt_min: 2
-   candidates_per_prompt_max: 11
+   candidates_per_prompt_max: 15
    # Rolling window of parseable rounds used to compute per-tag upset rates.
    adaptive_history_rounds: 30
    temperature: 1.0

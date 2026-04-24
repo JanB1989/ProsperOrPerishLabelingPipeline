@@ -10,6 +10,17 @@ import polars as pl
 ScaleMode = Literal["rank_uniform", "min_max_linear", "linear_percentile", "tanh_iqr"]
 
 
+def center_mmr_column(df: pl.DataFrame, *, mmr_col: str) -> pl.DataFrame:
+    """Subtract mean of ``mmr_col`` (non-null only); no-op if column missing or all null."""
+    if mmr_col not in df.columns:
+        return df
+    s = df[mmr_col].drop_nulls()
+    if s.len() == 0:
+        return df
+    mu = float(s.mean())
+    return df.with_columns((pl.col(mmr_col) - pl.lit(mu)).alias(mmr_col))
+
+
 def nudge_mod_export_dead_zone(raw: float) -> float:
     if abs(raw) >= 0.005:
         return raw
@@ -171,18 +182,22 @@ def apply_scale(
     mode: ScaleMode,
     mmr_col: str = "mmr",
     out_col: str = "productivity",
+    mmr_mean_center: bool = True,
     **kwargs: Any,
 ) -> pl.DataFrame:
+    # Mean-center updates ``mmr_col`` in the working frame (export/debug). Current scale
+    # modes are translation-equivariant in ``mmr_col``, so ``out_col`` is unchanged vs raw.
+    work = center_mmr_column(df, mmr_col=mmr_col) if mmr_mean_center else df
     if mode == "rank_uniform":
-        return _add_productivity_rank_uniform(df, mmr_col=mmr_col, out_col=out_col)
+        return _add_productivity_rank_uniform(work, mmr_col=mmr_col, out_col=out_col)
     if mode == "min_max_linear":
-        return _add_productivity_min_max_linear(df, mmr_col=mmr_col, out_col=out_col)
+        return _add_productivity_min_max_linear(work, mmr_col=mmr_col, out_col=out_col)
     if mode == "linear_percentile":
         low_q = float(kwargs.get("low_q", 0.05))
         high_q = float(kwargs.get("high_q", 0.95))
         apply_nudge = bool(kwargs.get("apply_nudge", True))
         return _add_productivity_linear_percentile(
-            df,
+            work,
             mmr_col=mmr_col,
             out_col=out_col,
             low_q=low_q,
@@ -191,5 +206,5 @@ def apply_scale(
         )
     if mode == "tanh_iqr":
         k = float(kwargs.get("k", 1.0))
-        return _add_productivity_tanh_iqr(df, mmr_col=mmr_col, out_col=out_col, k=k)
+        return _add_productivity_tanh_iqr(work, mmr_col=mmr_col, out_col=out_col, k=k)
     raise ValueError(f"Unknown scale mode: {mode!r}")

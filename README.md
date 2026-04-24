@@ -61,7 +61,9 @@ from feature_generation import build_unique_feature_frame, load_feature_generato
 Each goods evaluator YAML (e.g. [`GoodsEvaluator/fish/config.yaml`](GoodsEvaluator/fish/config.yaml)) includes:
 
 - **`trade_good`** — short name for logs / leaderboard (e.g. `fish`, `wheat`).
-- **`runs_filename`** — plain filename for the production OpenSkill + LLM round log under `goods_data_dir` (default in code: `ranking_runs.parquet`; fish keeps `fish_ranking_runs.parquet` for resume compatibility).
+- **`goods_data_dir`** — optional; if omitted, defaults to `../../goods_data/<trade_good>` (resolved next to the evaluator YAML).
+- **`runs_filename`** — optional; if omitted, defaults to `<trade_good>_ranking_runs.parquet` under `goods_data_dir`. Existing evaluators (e.g. fish) may keep an explicit filename for resume compatibility.
+- **`results_filename`** — optional; if omitted, defaults to `<trade_good>_labels.parquet`.
 - **`location_features`** — one entry per column in `baseline_parquet`, using **original column names**. This must match the parquet schema exactly (extra/missing keys are errors).
 - **`used: true|false`** — used columns are transformed, included in `feature_hash`, and shown to the LLM under **`label`**. Unused rows document inventory for the good.
 - **Transforms** — categoricals map raw tokens to display strings (`values:`); booleans use `true_as` / `false_as`; numerics use `transform:` (`type: bucket | bin | passthrough`).
@@ -80,13 +82,23 @@ Pass `--max-values N` if some string columns have huge cardinality (religion, pr
 
 Each **good** lives under `GoodsEvaluator/<good>/` with:
 
-- **`config.yaml`** — `trade_good`, `location_features`, paths (`goods_data_dir`, `baseline_parquet`), `runs_filename`, `results_filename`, `labeling_model_config`, optional `testing_config`.
+- **`config.yaml`** — `trade_good`, `location_features`, optional path keys (`goods_data_dir`, `baseline_parquet`, `runs_filename`, `results_filename`; see defaults above), `labeling_model_config`, optional `testing_config`.
 - **`prompt.py`** — must define `system_message()` and `build_user_message(..., trade_good=...)` (see [`GoodsEvaluator/fish/prompt.py`](GoodsEvaluator/fish/prompt.py)).
 - **Notebooks** — e.g. [`GoodsEvaluator/fish/prompt.ipynb`](GoodsEvaluator/fish/prompt.ipynb) previews the exact prompt via `goods_labeler.preview_prompt` without calling the LLM.
 
 The shared runtime is the top-level package **`goods_labeler`**. It runs continuous ranking rounds: each round samples canonical tags (one per feature combination), shuffles them for the prompt, calls the LLM, and appends results to Parquet under `goods_data_dir` (see e.g. [`GoodsEvaluator/fish/config.yaml`](GoodsEvaluator/fish/config.yaml)).
 
-**Copy a good to start another (e.g. wheat):** duplicate a folder such as `GoodsEvaluator/fish` → `GoodsEvaluator/wheat`, then edit `config.yaml` (paths, `trade_good`, `runs_filename`, `results_filename`, features) and replace `prompt.py` with wheat-specific task wording. Optionally scaffold columns with `scripts/scaffold_good_config.py`.
+**New good (recommended):** scaffold from an existing evaluator (defaults to copying `GoodsEvaluator/wheat`, else `fish`):
+
+```powershell
+cd C:\Development\ProsperOrPerishLabelingPipeline
+uv run python -m goods_labeler create-good --from wheat rice
+uv run python -m goods_labeler create-good --help
+```
+
+This copies `GoodsEvaluator/<template>/` → `GoodsEvaluator/<new>/`, sets `trade_good`, and drops explicit `goods_data_dir` / `runs_filename` / `results_filename` so paths follow `<trade_good>` automatically. Then edit **`location_features`** and **`prompt.py`** for the new good. Notebook cells use `GOODS_EVALUATOR_GOOD` / `GOODS_LABELER_CONFIG` when the Jupyter cwd is the repo root; see `goods_labeler.evaluator_discovery.resolve_evaluator_config_yaml`.
+
+**Copy a folder manually:** duplicating `GoodsEvaluator/fish` still works: set `trade_good` and adjust `location_features` + `prompt.py`; path keys can be omitted and will use the same defaults as above. Optionally scaffold columns with `scripts/scaffold_good_config.py`.
 
 **Run from the good folder** (so `./config.yaml` resolves):
 
@@ -102,6 +114,8 @@ uv run python -m goods_labeler --config GoodsEvaluator\fish\config.yaml
 ```
 
 You can also set **`GOODS_LABELER_CONFIG`** to a YAML path (handy in notebooks / CI).
+
+**Entry point:** use **`python -m goods_labeler`** only. There is no **`labeling_fish`** (or similar) package module in this repo. If you have old commands such as `uv run python -m labeling_fish`, replace them with one of the `goods_labeler` invocations above (fish resolves `GoodsEvaluator/fish/config.yaml` when you `cd` there or pass `--config`).
 
 **Resume without wiping data:** do not pass `--reset-data`, and keep `reset_data: false` in the YAML so startup does not delete `*.parquet` in the goods data folder.
 
@@ -137,22 +151,50 @@ Each round prints a compact **progress** line, for example:
 
 Periodic snapshots still print a full leaderboard (`ord`, `mu`, `sigma` per tag) and distribution stats (`at_default_prior`, `at_base_ordinal`, etc.).
 
-### Adaptive prompt size (`n=` in the round line)
+### Calibration + adaptive prompt size (`n=` in the round line)
 
 The LLM is the bottleneck. Prompt size **N** (how many options per ranking) is chosen between **`candidates_per_prompt_min`** and **`candidates_per_prompt_max`** in `labeling_model_config` (`GoodsEvaluator/fish/config.yaml`).
 
-- The sampler first builds a candidate pool of up to **max** tags, then the controller sets the actual **N** and truncates to the first **N** tags.
+- The sampler first builds a candidate pool of up to **max** tags (uncertainty-first pair suggestions), then the controller sets the actual **N** and truncates to the first **N** tags.
 
-- **`candidates_per_prompt`** is **n_initial**: used only in **fallback** when the controller does not yet have enough per-tag **upset-rate** history (see `adaptive_n.py`). It is **not** the default size while the system is still activating new tags.
+#### One-time calibration (`--calibrate`)
 
-**Three controller modes** (shown next to `n=` in the log):
+Run a timed sweep that calls the real LLM on random subsets of a small calibration tag pool, logs trials to `calibration_runs.parquet`, and writes **`calibration.yaml`** under `goods_data_dir` (next to your ranking runs). Defaults come from optional **`calibration_config`** in the evaluator YAML (see `GoodsEvaluator/fish/config.yaml`).
 
-1. **`cold-start`** — if **any** tag in the current candidate pool still has **default σ** (never updated in replayed history). Then **N = min(max, pool size)** so each call carries **as many options as allowed** and activates the pool quickly. That is why you often see **`n=11`** with **`cold-start`** even when `candidates_per_prompt` is 5.
+```powershell
+uv run python -m goods_labeler --config GoodsEvaluator\fish\config.yaml --calibrate
+uv run python -m goods_labeler --config GoodsEvaluator\fish\config.yaml --calibrate --budget-seconds 1200 --calibration-pool-size 30
+```
 
-2. **`fallback`** — everyone in the pool is activated, but fewer than the minimum number of tags have a defined upset rate (needs enough appearances in the rolling window). Then **N** is **`n_initial`**, clamped between min and max.
+- **`--budget-seconds`**: wall-clock budget for the sweep (default `1200` or `calibration_config.budget_seconds`).
+- **`--calibration-pool-size`**: how many canonical tags to sample into the calibration pool (default `30` or YAML `pool_size`; size must be at least the largest **N** you test).
+- **`calibration_config.grid`**: list of prompt sizes **N** to measure during the sweep (default `[2, 4, 7, 10, 13, 17, 23, 30]` if omitted; clamped to `candidates_per_prompt_min` / `candidates_per_prompt_max`).
+- **`--ignore-stale-calibration`**: use the existing `calibration.yaml` even when its **fingerprint** no longer matches the live evaluator (model name, temperature, `thinking_mode`, `max_tokens`, `hash_seed`, `location_features` content, `prompt.py` bytes, `n_min` / `n_max`). Production startup **refuses** to run on a stale fingerprint unless you pass this flag.
 
-3. **`adaptive`** — enough history on the pool; **N** is interpolated from the mean **upset rate** (how often the LLM’s ordering disagreed with the current μ ordering on those tags). Low disagreement → **N** moves toward **max**; high disagreement → **N** moves toward **min** (focused pairwise prompts).
+The artifact records per-**N** mean latency, **fidelity(N)** (how often within-prompt pairwise dominance agrees with an **N=2 anchor**: majority vote across many pairwise-only trials), **N=2 self-consistency** (the good’s 1v1 reliability ceiling), and a static **info-rate** curve:
 
-**Upset signal (summary):** over the last `adaptive_history_rounds` parseable runs, each ordered pair in the LLM ranking is checked against current μ: placing a lower-μ tag above a higher-μ tag counts as an upset. Per-tag rates need enough appearances before they drive **adaptive** mode.
+`info_rate(N) = pairs_per_call(N) * fidelity(N)^alpha / latency(N)` with `pairs_per_call(N) = N*(N-1)/2` and default `alpha = 2` (`calibration_config.alpha`).
 
-For implementation details, see `goods_labeler/adaptive_n.py` and `goods_labeler/prepared.py`.
+#### Production scheduler (after calibration)
+
+When `calibration.yaml` is present and the fingerprint matches, each round picks **N** by maximising
+
+`score(k) = pairs_per_call(k) * fidelity(k)^alpha * contention(k) / latency(k)`
+
+over integer **k** in `[n_min, n_max]`, where **contention(k)** is the mean over unordered pairs in the top-**k** suggested tags of `(σ_a+σ_b)/(2·base_σ) · predict_draw` from Plackett–Luce (high σ + close skill → more value from extra pairs in one prompt). This is **threshold-free**: the same measured curve reacts to pool geometry as σ shrinks.
+
+**`cold-start`** (unchanged): if **any** tag in the current candidate pool still has **default σ**, **N = min(max, pool size)** so each call activates the pool quickly.
+
+Round logs show `n=…(calibrated, score=…, fid=…, cont=…)` when the calibrated path is active.
+
+#### Currently done goods
+Fish
+
+
+#### Legacy fallback (no calibration file)
+
+If `calibration.yaml` is missing, the labeler prints a one-line hint and uses the older **upset-rate** controller in `goods_labeler/adaptive_n.py`: **`candidates_per_prompt`** is **n_initial** in **fallback** when there is not enough per-tag history; **adaptive** mode maps mean upset rate to **N** between min and max.
+
+For implementation details, see `goods_labeler/calibration.py`, `goods_labeler/calibrated_adaptive_n.py`, `goods_labeler/adaptive_n.py`, and `goods_labeler/prepared.py`.
+
+

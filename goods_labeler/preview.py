@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .config import feature_and_llm_config, load_labeling_config
 from .prepared import PreparedLabelingRequest, prepare_labeling_request
+from .run import ensure_production_calibration_loaded
 
 
 @dataclass(frozen=True)
@@ -25,16 +26,21 @@ def preview_prompt(
     *,
     seed: int | None = None,
     rng: random.Random | None = None,
+    ignore_stale_calibration: bool = False,
 ) -> PreviewedPrompt:
     """
     Build one prompt using the same OpenSkill + shuffle path as production (read-only).
 
     Does not append to Parquet or call the LLM. Uses existing ``runs_parquet`` on disk
     if present so the preview matches what the next live round would look like.
+
+    If ``ignore_stale_calibration`` is true, a ``calibration.yaml`` whose fingerprint no
+    longer matches (e.g. after ``prompt.py`` edits) is still loaded — useful for notebooks.
     """
     yp = Path(config_yaml).resolve()
     paths = load_labeling_config(yp)
     fcfg, llm_cfg = feature_and_llm_config(yp)
+    ensure_production_calibration_loaded(yp, ignore_stale_calibration=ignore_stale_calibration)
     if rng is None:
         rng = random.Random(seed) if seed is not None else random.Random()
     prepared = prepare_labeling_request(yp, fcfg, llm_cfg, paths, rng=rng)
@@ -62,11 +68,13 @@ def prepared_for_preview(
     *,
     seed: int | None = None,
     rng: random.Random | None = None,
+    ignore_stale_calibration: bool = False,
 ) -> PreparedLabelingRequest:
     """Return the full :class:`PreparedLabelingRequest` (for advanced notebook use)."""
     yp = Path(config_yaml).resolve()
     paths = load_labeling_config(yp)
     fcfg, llm_cfg = feature_and_llm_config(yp)
+    ensure_production_calibration_loaded(yp, ignore_stale_calibration=ignore_stale_calibration)
     if rng is None:
         rng = random.Random(seed) if seed is not None else random.Random()
     return prepare_labeling_request(yp, fcfg, llm_cfg, paths, rng=rng)

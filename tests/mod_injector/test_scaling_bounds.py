@@ -43,3 +43,19 @@ def test_tanh_iqr_bounds() -> None:
     s = out["p"].drop_nulls()
     assert float(s.min()) >= -1.0
     assert float(s.max()) <= 1.0
+
+
+def test_mmr_mean_center_updates_column() -> None:
+    out = apply_scale(
+        _mmr_frame(), mode="rank_uniform", mmr_col="mmr", out_col="p", mmr_mean_center=True
+    )
+    m = float(out["mmr"].drop_nulls().mean())
+    assert abs(m) < 1e-9
+
+
+def test_mmr_mean_center_disabled_preserves_mean() -> None:
+    out = apply_scale(
+        _mmr_frame(), mode="rank_uniform", mmr_col="mmr", out_col="p", mmr_mean_center=False
+    )
+    m = float(out["mmr"].drop_nulls().mean())
+    assert abs(m - 10.0) < 1e-9

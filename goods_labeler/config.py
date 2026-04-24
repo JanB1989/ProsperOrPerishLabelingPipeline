@@ -11,6 +11,11 @@ import yaml
 from feature_generation.config import FeatureGeneratorConfig, load_feature_generator_config
 from llm_client.config import LabelingModelConfig, load_labeling_model_config
 
+# Defaults for --calibrate when evaluator YAML omits keys (see load_calibration_scheduler_config).
+DEFAULT_CALIBRATION_BUDGET_SECONDS: float = 1200.0
+DEFAULT_CALIBRATION_POOL_SIZE: int = 30
+DEFAULT_CALIBRATION_GRID: tuple[int, ...] = (2, 4, 7, 10, 13, 17, 23, 30)
+
 
 def goods_labeler_package_dir() -> Path:
     """Directory containing this package (``.../goods_labeler``)."""
@@ -79,8 +84,53 @@ class LabelingPaths:
     def results_parquet(self) -> Path:
         return self.goods_data_dir / self.results_filename
 
+    @property
+    def calibration_yaml(self) -> Path:
+        """Written by ``--calibrate``; read by production sessions for prompt-size scheduling."""
+        return self.goods_data_dir / "calibration.yaml"
+
+    @property
+    def calibration_runs_parquet(self) -> Path:
+        """Ephemeral calibration trial log (cleared at each ``--calibrate`` run)."""
+        return self.goods_data_dir / "calibration_runs.parquet"
+
     def stability_runs_path(self, filename: str) -> Path:
         return self.goods_data_dir / filename
+
+
+@dataclass(frozen=True)
+class CalibrationSchedulerConfig:
+    """Optional ``calibration_config`` in evaluator YAML (defaults for ``--calibrate``)."""
+
+    budget_seconds: float = DEFAULT_CALIBRATION_BUDGET_SECONDS
+    pool_size: int | None = None
+    grid: tuple[int, ...] | None = None
+    alpha: float = 2.0
+
+
+def load_calibration_scheduler_config(yaml_path: Path | str) -> CalibrationSchedulerConfig:
+    p = Path(yaml_path).resolve()
+    raw = yaml.safe_load(p.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        return CalibrationSchedulerConfig()
+    cc = raw.get("calibration_config") or raw.get("calibrationConfig")
+    if not isinstance(cc, dict):
+        return CalibrationSchedulerConfig()
+    budget = cc.get("budget_seconds", cc.get("budgetSeconds", DEFAULT_CALIBRATION_BUDGET_SECONDS))
+    budget_f = float(budget) if budget is not None else DEFAULT_CALIBRATION_BUDGET_SECONDS
+    ps = cc.get("pool_size", cc.get("poolSize"))
+    pool_size = None if ps is None else int(ps)
+    grid_raw = cc.get("grid")
+    grid: tuple[int, ...] | None = None
+    if isinstance(grid_raw, (list, tuple)) and grid_raw:
+        grid = tuple(int(x) for x in grid_raw)
+    alpha = float(cc.get("alpha", 2.0))
+    return CalibrationSchedulerConfig(
+        budget_seconds=max(30.0, budget_f),
+        pool_size=pool_size,
+        grid=grid,
+        alpha=max(0.1, alpha),
+    )
 
 
 @dataclass(frozen=True)
@@ -103,6 +153,9 @@ def load_testing_stability_config(yaml_path: Path | str) -> TestingStabilityConf
     raw = yaml.safe_load(p.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         return None
+    tg = str(raw.get("trade_good", raw.get("tradeGood", "good"))).strip()
+    if not tg:
+        tg = "good"
     tc = raw.get("testing_config") or raw.get("testingConfig")
     if not isinstance(tc, dict):
         return None
@@ -114,11 +167,11 @@ def load_testing_stability_config(yaml_path: Path | str) -> TestingStabilityConf
     seed = tc.get("fixed_prompt_seed", tc.get("fixed_seed"))
     if seed is not None and (not isinstance(seed, (int, float)) or int(seed) < 0):
         raise TypeError(f"{p}: testing_config.fixed_prompt_seed must be a non-negative int or null")
-    fn = (
-        str(tc.get("result_filename", tc.get("stability_result_filename", "stability_runs.parquet")))
-        .strip()
-        or "stability_runs.parquet"
-    )
+    fn_raw = tc.get("result_filename", tc.get("stability_result_filename"))
+    if fn_raw is None or not str(fn_raw).strip():
+        fn = f"{tg}_stability_runs.parquet"
+    else:
+        fn = str(fn_raw).strip() or f"{tg}_stability_runs.parquet"
     if "/" in fn or "\\" in fn or fn in {".", ".."}:
         raise ValueError(f"{p}: testing_config.result_filename must be a plain filename, got {fn!r}")
     return TestingStabilityConfig(
@@ -144,9 +197,12 @@ def load_labeling_config(yaml_path: Path | str) -> LabelingPaths:
     if not isinstance(raw, dict):
         raise ValueError(f"{p}: top level must be a mapping")
     base = p.parent
+    tg = str(raw.get("trade_good", raw.get("tradeGood", "good"))).strip()
+    if not tg:
+        tg = "good"
     gq = raw.get("goods_data_dir")
     if gq is None or not str(gq).strip():
-        raise ValueError(f"{p}: goods_data_dir is required")
+        gq = f"../../goods_data/{tg}"
     bq = raw.get("baseline_parquet") or raw.get("baselineParquet")
     if bq is None or not str(bq).strip():
         bq = "../../base_data/locations_with_raw_material.parquet"
@@ -155,14 +211,18 @@ def load_labeling_config(yaml_path: Path | str) -> LabelingPaths:
         w = 5
     if not isinstance(w, (int, float)) or int(w) < 1:
         raise TypeError(f"{p}: openskill_window_size must be a positive int")
-    rf = str(raw.get("results_filename", raw.get("resultsFilename", "labels.parquet"))).strip()
-    if not rf:
-        rf = "labels.parquet"
+    res_raw = raw.get("results_filename", raw.get("resultsFilename"))
+    if res_raw is None or not str(res_raw).strip():
+        rf = f"{tg}_labels.parquet"
+    else:
+        rf = str(res_raw).strip() or f"{tg}_labels.parquet"
     if "/" in rf or "\\" in rf or rf in {".", ".."}:
         raise ValueError(f"{p}: results_filename must be a plain filename, got {rf!r}")
-    runf = str(raw.get("runs_filename", raw.get("runsFilename", "ranking_runs.parquet"))).strip()
-    if not runf:
-        runf = "ranking_runs.parquet"
+    run_raw = raw.get("runs_filename", raw.get("runsFilename"))
+    if run_raw is None or not str(run_raw).strip():
+        runf = f"{tg}_ranking_runs.parquet"
+    else:
+        runf = str(run_raw).strip() or f"{tg}_ranking_runs.parquet"
     if "/" in runf or "\\" in runf or runf in {".", ".."}:
         raise ValueError(f"{p}: runs_filename must be a plain filename, got {runf!r}")
     rd = raw.get("reset_data", raw.get("resetData", False))
@@ -170,9 +230,6 @@ def load_labeling_config(yaml_path: Path | str) -> LabelingPaths:
         reset_data = rd.strip().lower() in {"1", "true", "yes", "on"}
     else:
         reset_data = bool(rd)
-    tg = str(raw.get("trade_good", raw.get("tradeGood", "good"))).strip()
-    if not tg:
-        tg = "good"
     return LabelingPaths(
         config_yaml=p,
         goods_data_dir=_resolve(str(gq), base),
