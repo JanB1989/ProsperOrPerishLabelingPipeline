@@ -1,0 +1,4 @@
+name,enabled,productivity,comment,location_id,location_tag,province,area,region,macro_region,super_region,named_location_hex,is_coastal,topography,vegetation,climate,religion,culture,raw_material,natural_harbor_suitability,modifier,climate_winter,has_winter,has_river,is_adjacent_to_lake,location_size,soil_quality,maximum_winter_magnitude
+winter_mild,true,,Coffee cannot grow where winter occurs.,,,,,,,,,,,,,,,,,,,,,,,,mild
+winter_normal,true,,Coffee cannot grow where winter occurs.,,,,,,,,,,,,,,,,,,,,,,,,normal
+winter_severe,true,,Coffee cannot grow where winter occurs.,,,,,,,,,,,,,,,,,,,,,,,,severe

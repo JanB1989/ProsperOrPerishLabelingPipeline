@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import csv
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Union, get_args
@@ -80,12 +81,22 @@ class LocationFeatureSpec:
 
 
 @dataclass(frozen=True)
+class DealbreakerRule:
+    """One CSV firewall row: all conditions must match; rows are ORed."""
+
+    name: str
+    conditions: tuple[tuple[str, str], ...]
+    productivity: float | None
+
+
+@dataclass(frozen=True)
 class FeatureGeneratorConfig:
     """All location columns from the baseline (declared order) + hash seed."""
 
     features: tuple[LocationFeatureSpec, ...]
     hash_seed: int
     dealbreaker_productivity: float = -1.0
+    dealbreaker_rules: tuple[DealbreakerRule, ...] = ()
 
     @property
     def used_specs(self) -> tuple[LocationFeatureSpec, ...]:
@@ -94,6 +105,15 @@ class FeatureGeneratorConfig:
     @property
     def source_columns(self) -> tuple[str, ...]:
         return tuple(s.column for s in self.used_specs)
+
+    @property
+    def dealbreaker_columns(self) -> tuple[str, ...]:
+        cols = {
+            column
+            for rule in self.dealbreaker_rules
+            for column, _value in rule.conditions
+        }
+        return tuple(sorted(cols))
 
     @property
     def feature_labels(self) -> tuple[str, ...]:
@@ -195,10 +215,13 @@ def load_feature_generator_config(
         spec = _parse_location_feature(col, block, schema_df[col], path=p)
         features.append(spec)
 
+    rules = _load_dealbreaker_rules(p, raw, schema_df.columns)
+
     return FeatureGeneratorConfig(
         features=tuple(features),
         hash_seed=seed,
         dealbreaker_productivity=dealbreaker_productivity,
+        dealbreaker_rules=rules,
     )
 
 
@@ -209,6 +232,67 @@ def _resolve_baseline_parquet(config_path: Path, raw: dict[str, Any]) -> Path:
         bq = "../../base_data/locations_with_raw_material.parquet"
     path = Path(str(bq).strip())
     return path.resolve() if path.is_absolute() else (base / path).resolve()
+
+
+def _resolve_dealbreaker_csv(config_path: Path, raw: dict[str, Any]) -> Path | None:
+    val = raw.get("dealbreaker_rules_csv") or raw.get("dealbreakerRulesCsv")
+    if val is None or not str(val).strip():
+        default = config_path.parent / "dealbreakers.csv"
+        return default.resolve() if default.is_file() else None
+    path = Path(str(val).strip())
+    return path.resolve() if path.is_absolute() else (config_path.parent / path).resolve()
+
+
+_DEALBREAKER_META_COLUMNS = frozenset({"name", "enabled", "productivity", "comment"})
+
+
+def _load_dealbreaker_rules(
+    config_path: Path,
+    raw: dict[str, Any],
+    baseline_columns: list[str],
+) -> tuple[DealbreakerRule, ...]:
+    path = _resolve_dealbreaker_csv(config_path, raw)
+    if path is None:
+        return ()
+    if not path.is_file():
+        raise FileNotFoundError(f"{config_path}: dealbreaker_rules_csv not found: {path}")
+    allowed = set(baseline_columns) | _DEALBREAKER_META_COLUMNS
+    rules: list[DealbreakerRule] = []
+    with path.open("r", encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames is None:
+            return ()
+        unknown = sorted(set(reader.fieldnames) - allowed)
+        if unknown:
+            raise ValueError(f"{path}: unknown dealbreaker CSV columns: {unknown}")
+        for i, row in enumerate(reader, start=2):
+            if not _as_bool(row.get("enabled", "true")):
+                continue
+            conditions: list[tuple[str, str]] = []
+            for col in baseline_columns:
+                cell = row.get(col)
+                if cell is None or not str(cell).strip():
+                    continue
+                conditions.append((col, str(cell).strip()))
+            if not conditions:
+                continue
+            prod_raw = row.get("productivity")
+            productivity = (
+                None
+                if prod_raw is None or not str(prod_raw).strip()
+                else float(prod_raw)
+            )
+            if productivity is not None and not math.isfinite(productivity):
+                raise ValueError(f"{path}:{i}: productivity must be finite")
+            name = str(row.get("name") or f"row_{i}").strip() or f"row_{i}"
+            rules.append(
+                DealbreakerRule(
+                    name=name,
+                    conditions=tuple(conditions),
+                    productivity=productivity,
+                )
+            )
+    return tuple(rules)
 
 
 def _parse_location_feature(
@@ -315,12 +399,39 @@ def _parse_location_feature(
         ta = block.get("true_as")
         fa = block.get("false_as")
         bn = block.get("null_as")
+        true_label, true_dealbreaker = _parse_labeled_value(
+            ta,
+            path=path,
+            column=column,
+            key="true_as",
+        )
+        false_label, false_dealbreaker = _parse_labeled_value(
+            fa,
+            path=path,
+            column=column,
+            key="false_as",
+        )
+        if true_dealbreaker or false_dealbreaker:
+            if not used_raw:
+                raise ValueError(
+                    f"{path}: location_features[{column}] inline boolean dealbreakers "
+                    "require used: true so dealbreakers match post-transform feature values"
+                )
+            dealbreaker_tuple = (
+                *dealbreaker_tuple,
+                *((true_label,) if true_dealbreaker and true_label is not None else ()),
+                *((false_label,) if false_dealbreaker and false_label is not None else ()),
+            )
         if used_raw:
-            if ta is None or fa is None:
+            if true_label is None or false_label is None:
                 raise ValueError(
                     f"{path}: location_features[{column}]: used boolean requires true_as and false_as"
                 )
-            boolean = BooleanSpec(true_as=str(ta), false_as=str(fa), null_as=None if bn is None else str(bn))
+            boolean = BooleanSpec(
+                true_as=true_label,
+                false_as=false_label,
+                null_as=None if bn is None else str(bn),
+            )
             if series.null_count() > 0 and bn is None:
                 raise ValueError(
                     f"{path}: location_features[{column}] has null booleans; set null_as or fix parquet"
@@ -419,6 +530,26 @@ def _parse_categorical_values(
             label = str(item)
         values[raw_key] = label
     return values, tuple(dealbreakers)
+
+
+def _parse_labeled_value(
+    raw: Any,
+    *,
+    path: Path,
+    column: str,
+    key: str,
+) -> tuple[str | None, bool]:
+    if raw is None:
+        return None, False
+    if not isinstance(raw, dict):
+        return str(raw), False
+    label_raw = raw.get("label", raw.get("display", raw.get("value")))
+    if label_raw is None:
+        raise ValueError(
+            f"{path}: location_features[{column}].{key} object must define "
+            "label, display, or value"
+        )
+    return str(label_raw), _as_bool(raw.get("dealbreaker", False))
 
 
 def _as_bool(raw: Any) -> bool:

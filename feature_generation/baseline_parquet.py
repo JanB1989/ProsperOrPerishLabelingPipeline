@@ -7,6 +7,7 @@ from pathlib import Path
 import polars as pl
 
 from .config import (
+    DealbreakerRule,
     FeatureGeneratorConfig,
     LocationFeatureSpec,
     NumericBinSpec,
@@ -17,6 +18,7 @@ from .config import (
 )
 
 DEALBREAKER_COLUMN = "is_dealbreaker"
+DEALBREAKER_PRODUCTIVITY_COLUMN = "dealbreaker_productivity"
 
 
 def _apply_row_drops(df: pl.DataFrame, cfg: FeatureGeneratorConfig) -> pl.DataFrame:
@@ -101,7 +103,60 @@ def _dealbreaker_mask_expr(cfg: FeatureGeneratorConfig) -> pl.Expr:
             continue
         part = pl.col(spec.column).is_in(list(spec.dealbreaker_values))
         expr = part if expr is None else (expr | part)
+    for rule in cfg.dealbreaker_rules:
+        part = _dealbreaker_rule_expr(cfg, rule)
+        expr = part if expr is None else (expr | part)
     return expr if expr is not None else pl.lit(False)
+
+
+def _dealbreaker_productivity_expr(cfg: FeatureGeneratorConfig) -> pl.Expr:
+    expr: pl.Expr = pl.lit(None).cast(pl.Float64)
+    for rule in reversed(cfg.dealbreaker_rules):
+        if rule.productivity is None:
+            continue
+        expr = (
+            pl.when(_dealbreaker_rule_expr(cfg, rule))
+            .then(pl.lit(rule.productivity))
+            .otherwise(expr)
+        )
+    return expr
+
+
+def _dealbreaker_rule_expr(cfg: FeatureGeneratorConfig, rule: DealbreakerRule) -> pl.Expr:
+    by_col = {s.column: s for s in cfg.features}
+    expr: pl.Expr | None = None
+    for column, raw_value in rule.conditions:
+        spec = by_col[column]
+        values = _condition_values_for_spec(spec, raw_value)
+        part = pl.col(column).cast(pl.String).str.to_lowercase().is_in(
+            [v.lower() for v in values]
+        )
+        expr = part if expr is None else (expr & part)
+    return expr if expr is not None else pl.lit(False)
+
+
+def _condition_values_for_spec(spec: LocationFeatureSpec, raw_value: str) -> tuple[str, ...]:
+    vals = tuple(v.strip() for v in raw_value.split("|") if v.strip())
+    if not vals:
+        return ("",)
+    out: list[str] = []
+    for val in vals:
+        out.extend(_one_condition_values_for_spec(spec, val))
+    return tuple(dict.fromkeys(out))
+
+
+def _one_condition_values_for_spec(spec: LocationFeatureSpec, value: str) -> tuple[str, ...]:
+    low = value.strip().lower()
+    if spec.used and spec.kind == "boolean" and spec.boolean is not None:
+        if low in {"true", "1", "yes", spec.boolean.true_as.lower()}:
+            return (spec.boolean.true_as,)
+        if low in {"false", "0", "no", spec.boolean.false_as.lower()}:
+            return (spec.boolean.false_as,)
+    if spec.used and spec.kind == "categorical" and spec.categorical is not None:
+        mapped = spec.categorical.values.get(value)
+        if mapped is not None:
+            return (mapped,)
+    return (value,)
 
 
 def _apply_transforms_hash_and_dealbreakers(
@@ -117,7 +172,12 @@ def _apply_transforms_hash_and_dealbreakers(
     internal_dealbreaker_col = "__pop_is_dealbreaker"
     needs_dealbreaker = exclude_dealbreakers or include_dealbreaker_column
     if needs_dealbreaker:
-        work = work.with_columns(_dealbreaker_mask_expr(cfg).alias(internal_dealbreaker_col))
+        columns = [_dealbreaker_mask_expr(cfg).alias(internal_dealbreaker_col)]
+        if include_dealbreaker_column:
+            columns.append(
+                _dealbreaker_productivity_expr(cfg).alias(DEALBREAKER_PRODUCTIVITY_COLUMN)
+            )
+        work = work.with_columns(columns)
         if exclude_dealbreakers:
             work = work.filter(~pl.col(internal_dealbreaker_col))
     work = work.with_columns(pl.struct(subset).hash(seed=cfg.hash_seed).alias(hash_column))
@@ -157,6 +217,14 @@ def add_feature_hash_to_locations(
     ]
     if drop_missing:
         raise ValueError(f"DataFrame missing columns for row drops: {drop_missing}")
+    rule_columns = {
+        column
+        for rule in cfg.dealbreaker_rules
+        for column, _value in rule.conditions
+    }
+    rule_missing = sorted(c for c in rule_columns if c not in df.columns)
+    if rule_missing:
+        raise ValueError(f"DataFrame missing columns for dealbreaker rules: {rule_missing}")
 
     return _apply_transforms_hash_and_dealbreakers(
         df,
@@ -198,6 +266,14 @@ def build_unique_feature_frame(
     ]
     if drop_missing:
         raise ValueError(f"{pq}: missing columns for row drops: {drop_missing}")
+    rule_columns = {
+        column
+        for rule in cfg.dealbreaker_rules
+        for column, _value in rule.conditions
+    }
+    rule_missing = sorted(c for c in rule_columns if c not in df.columns)
+    if rule_missing:
+        raise ValueError(f"{pq}: missing columns for dealbreaker rules: {rule_missing}")
 
     subset = list(cfg.source_columns)
     out = _apply_transforms_hash_and_dealbreakers(

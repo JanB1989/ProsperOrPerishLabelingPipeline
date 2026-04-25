@@ -9,6 +9,7 @@ from openskill.models import PlackettLuce
 
 from feature_generation.baseline_parquet import (
     DEALBREAKER_COLUMN,
+    DEALBREAKER_PRODUCTIVITY_COLUMN,
     add_feature_hash_to_locations,
 )
 from feature_generation.config import FeatureGeneratorConfig, load_feature_generator_config
@@ -30,9 +31,12 @@ def apply_dealbreaker_productivity(
     """Overwrite configured dealbreaker rows with the fixed per-good productivity."""
     if dealbreaker_col not in df.columns or productivity_col not in df.columns:
         return df
+    forced = pl.lit(float(cfg.dealbreaker_productivity))
+    if DEALBREAKER_PRODUCTIVITY_COLUMN in df.columns:
+        forced = pl.col(DEALBREAKER_PRODUCTIVITY_COLUMN).fill_null(forced)
     return df.with_columns(
         pl.when(pl.col(dealbreaker_col))
-        .then(pl.lit(float(cfg.dealbreaker_productivity)))
+        .then(forced)
         .otherwise(pl.col(productivity_col))
         .alias(productivity_col)
     )
@@ -47,7 +51,7 @@ def compute_mmr_table(
     cfg_path = Path(evaluator_yaml).resolve()
     base = baseline if baseline is not None else pl.read_parquet(lp.baseline_parquet)
     fgc = load_feature_generator_config(cfg_path)
-    cols = ["location_tag", *fgc.source_columns]
+    cols = list(dict.fromkeys(["location_tag", *fgc.source_columns, *fgc.dealbreaker_columns]))
     sub = base.select([c for c in cols if c in base.columns])
     hashed = add_feature_hash_to_locations(
         sub,
@@ -118,7 +122,7 @@ def broadcast_to_locations(
 ) -> pl.DataFrame:
     cfg_path = Path(evaluator_yaml).resolve()
     fgc = load_feature_generator_config(cfg_path)
-    cols = ["location_tag", *fgc.source_columns]
+    cols = list(dict.fromkeys(["location_tag", *fgc.source_columns, *fgc.dealbreaker_columns]))
     extras = [c for c in extra_baseline_columns if c in baseline.columns and c not in cols]
     sub = baseline.select([c for c in cols + extras if c in baseline.columns])
     hashed = add_feature_hash_to_locations(
@@ -184,6 +188,7 @@ def scores_for_good(
             "sigma",
             "openskill_player",
             DEALBREAKER_COLUMN,
+            DEALBREAKER_PRODUCTIVITY_COLUMN,
         )
         if c in out.columns
     ]

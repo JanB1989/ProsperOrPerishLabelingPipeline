@@ -25,6 +25,7 @@ trade_good: coffee
 baseline_parquet: baseline.parquet
 goods_data_dir: goods
 dealbreaker_productivity: -0.75
+dealbreaker_rules_csv: dealbreakers.csv
 location_features:
   location_tag:
     used: false
@@ -41,8 +42,19 @@ location_features:
     label: Winter
     values:
       none: none
-      severe: {label: severe, dealbreaker: true}
+      severe: {label: severe}
 """.lstrip(),
+        encoding="utf-8",
+    )
+    (tmp_path / "dealbreakers.csv").write_text(
+        "\n".join(
+            [
+                "name,enabled,productivity,comment,location_tag,raw_material,super_region,"
+                "maximum_winter_magnitude",
+                "winter,true,,winter impossible,,,,severe",
+            ]
+        )
+        + "\n",
         encoding="utf-8",
     )
     return df, cfg

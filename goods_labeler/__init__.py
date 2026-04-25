@@ -13,7 +13,14 @@ from .config import (
     resolve_config_yaml,
 )
 from .evaluator_discovery import resolve_evaluator_config_yaml
-from .preview import PreviewedPrompt, preview_prompt, prepared_for_preview
+from .preview import (
+    FeaturePoolStats,
+    PreviewedPrompt,
+    feature_pool_stats,
+    prepared_for_preview,
+    preview_prompt,
+    sync_dealbreakers_for_preview,
+)
 from .printout import print_result_row, print_run_out
 from .run import (
     ensure_production_calibration_loaded,
@@ -36,6 +43,9 @@ __all__ = [
     "resolve_config_yaml",
     "resolve_evaluator_config_yaml",
     "PreviewedPrompt",
+    "FeaturePoolStats",
+    "feature_pool_stats",
+    "sync_dealbreakers_for_preview",
     "preview_prompt",
     "prepared_for_preview",
     "run_base_stability",

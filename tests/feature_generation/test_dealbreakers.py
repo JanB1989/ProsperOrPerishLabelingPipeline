@@ -4,6 +4,7 @@ import polars as pl
 
 from feature_generation import (
     DEALBREAKER_COLUMN,
+    DEALBREAKER_PRODUCTIVITY_COLUMN,
     add_feature_hash_to_locations,
     build_unique_feature_frame,
     load_feature_generator_config,
@@ -18,6 +19,7 @@ def _write_dealbreaker_fixture(tmp_path) -> tuple[pl.DataFrame, object]:
             "raw_material": ["coffee", "coffee"],
             "super_region": ["andes", "andes"],
             "maximum_winter_magnitude": ["none", "severe"],
+            "has_river": [True, False],
         }
     )
     df.write_parquet(baseline)
@@ -27,6 +29,7 @@ def _write_dealbreaker_fixture(tmp_path) -> tuple[pl.DataFrame, object]:
 trade_good: coffee
 baseline_parquet: baseline.parquet
 dealbreaker_productivity: -0.75
+dealbreaker_rules_csv: dealbreakers.csv
 location_features:
   location_tag:
     used: false
@@ -43,8 +46,26 @@ location_features:
     label: Winter
     values:
       none: none
-      severe: {label: severe, dealbreaker: true}
+      severe: {label: severe}
+  has_river:
+    used: true
+    kind: boolean
+    label: River
+    true_as: {label: 'yes'}
+    false_as: {label: 'no'}
 """.lstrip(),
+        encoding="utf-8",
+    )
+    (tmp_path / "dealbreakers.csv").write_text(
+        "\n".join(
+            [
+                "name,enabled,productivity,comment,location_tag,raw_material,super_region,"
+                "maximum_winter_magnitude,has_river",
+                "winter,true,-0.25,winter impossible,,,,severe,",
+                "no_river,true,,river required,,,,,false",
+            ]
+        )
+        + "\n",
         encoding="utf-8",
     )
     return df, cfg
@@ -60,7 +81,7 @@ def test_dealbreakers_are_excluded_from_labeler_feature_pool(tmp_path) -> None:
     assert out["location_tag"].to_list() == ["loc_good"]
 
     features = build_unique_feature_frame(tmp_path / "baseline.parquet", cfg)
-    assert features["Winter"].to_list() == ["none"]
+    assert features.select("Winter", "River").to_dicts() == [{"Winter": "none", "River": "yes"}]
 
 
 def test_dealbreakers_can_be_marked_without_excluding_for_injection(tmp_path) -> None:
@@ -75,7 +96,25 @@ def test_dealbreakers_can_be_marked_without_excluding_for_injection(tmp_path) ->
     ).sort("location_tag")
 
     assert fgc.dealbreaker_productivity == -0.75
-    assert out.select("location_tag", DEALBREAKER_COLUMN).to_dicts() == [
-        {"location_tag": "loc_blocked", DEALBREAKER_COLUMN: True},
-        {"location_tag": "loc_good", DEALBREAKER_COLUMN: False},
+    assert [r.name for r in fgc.dealbreaker_rules] == ["winter", "no_river"]
+    by_column = {s.column: s for s in fgc.used_specs}
+    assert by_column["has_river"].boolean is not None
+    assert by_column["has_river"].boolean.true_as == "yes"
+    assert by_column["has_river"].boolean.false_as == "no"
+    assert by_column["has_river"].dealbreaker_values == ()
+    assert out.select(
+        "location_tag",
+        DEALBREAKER_COLUMN,
+        DEALBREAKER_PRODUCTIVITY_COLUMN,
+    ).to_dicts() == [
+        {
+            "location_tag": "loc_blocked",
+            DEALBREAKER_COLUMN: True,
+            DEALBREAKER_PRODUCTIVITY_COLUMN: -0.25,
+        },
+        {
+            "location_tag": "loc_good",
+            DEALBREAKER_COLUMN: False,
+            DEALBREAKER_PRODUCTIVITY_COLUMN: None,
+        },
     ]

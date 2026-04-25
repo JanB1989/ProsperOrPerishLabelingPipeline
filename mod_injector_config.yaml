@@ -11,21 +11,6 @@ defaults:
   drop_zero_productivity: true
 
 goods:
-  - trade_good: fish
-    evaluator_config: "GoodsEvaluator/fish/config.yaml"
-    enabled: true
-  - trade_good: wheat
-    evaluator_config: "GoodsEvaluator/wheat/config.yaml"
-    enabled: true
-  - trade_good: rice
-    evaluator_config: "GoodsEvaluator/rice/config.yaml"
-    enabled: true
-  - trade_good: livestock
-    evaluator_config: "GoodsEvaluator/livestock/config.yaml"
-    enabled: true
-  - trade_good: wool
-    evaluator_config: "GoodsEvaluator/wool/config.yaml"
-    enabled: true
   - trade_good: coffee
     evaluator_config: "GoodsEvaluator/coffee/config.yaml"
     enabled: true

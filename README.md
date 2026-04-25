@@ -67,8 +67,14 @@ Each goods evaluator YAML (e.g. [`GoodsEvaluator/fish/config.yaml`](GoodsEvaluat
 - **`location_features`** — one entry per column in `baseline_parquet`, using **original column names**. This must match the parquet schema exactly (extra/missing keys are errors).
 - **`used: true|false`** — used columns are transformed, included in `feature_hash`, and shown to the LLM under **`label`**. Unused rows document inventory for the good.
 - **Transforms** — categoricals map raw tokens to display strings (`values:`); booleans use `true_as` / `false_as`; numerics use `transform:` (`type: bucket | bin | passthrough`).
-- **Dealbreakers** — optional per-good hard exclusions. Add top-level `dealbreaker_productivity` (default `-1.0`) and mark categorical values inline, e.g. `severe: {label: severe, dealbreaker: true}`. Plain value rows like `none: none` still work. Dealbreaker combinations are removed from labeling/calibration pools, but the mod injector keeps those locations and writes the fixed productivity value.
+- **Dealbreakers** — optional per-good hard exclusions. Add top-level `dealbreaker_productivity` (default `-1.0`) and `dealbreaker_rules_csv: dealbreakers.csv`. The CSV is a firewall table with metadata columns `name,enabled,productivity,comment` followed by the current `location_features` columns. Rows are ORed, filled feature cells in a row are ANDed, and blank cells mean "don't care". Dealbreaker combinations are removed from labeling/calibration pools, but the mod injector keeps those locations and writes the fixed productivity value.
 - **Hash stability** — `feature_hash` is `pl.struct(<used columns after transforms>).hash(seed=hash_seed)`. Changing transforms, labels of merged categoricals, or `hash_seed` changes hashes; existing OpenSkill Parquet under `goods_data_dir` may no longer match — use `reset_data: true` or a fresh `goods_data_dir`.
+
+Create or sync the dealbreaker firewall table with the current config columns:
+
+```powershell
+uv run python scripts/scaffold_dealbreakers_csv.py GoodsEvaluator/coffee/config.yaml
+```
 
 Scaffold a starter file from the baseline parquet:
 

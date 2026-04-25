@@ -65,7 +65,9 @@ def _load_baseline_for_prompt(
     bp = paths.baseline_parquet
     if not bp.is_file():
         raise FileNotFoundError(f"baseline_parquet not found: {bp}")
-    need_cols = ["location_tag", *fcfg.source_columns]
+    need_cols = list(
+        dict.fromkeys(["location_tag", *fcfg.source_columns, *fcfg.dealbreaker_columns])
+    )
     df0 = pl.read_parquet(bp, columns=need_cols)
     missing = [c for c in need_cols if c not in df0.columns]
     if missing:
