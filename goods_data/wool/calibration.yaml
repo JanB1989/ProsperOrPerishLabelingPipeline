@@ -1,0 +1,71 @@
+schema_version: 1
+trade_good: wool
+created_utc: '2026-04-24T10:33:38Z'
+budget_seconds: 600.0
+alpha: 2.0
+fingerprint:
+  model_name: google/gemma-4-e4b
+  temperature: 1.0
+  thinking_mode: true
+  max_tokens: 65536
+  feature_hash_seed: 913347232
+  location_features_sha256: b62417f9e6de33175deafa8df34d53644447f7726bde3ffcfc074b331d777b57
+  prompt_module_sha256: 03cf753535ded55c76a6dd8669aee7d54eb738d7d031e4f60649f55616f8730c
+  n_min: 2
+  n_max: 17
+pool_size: 17
+full_1v1_matchups: 209628
+n2_self_consistency: 0.909091
+per_n:
+- n: 2
+  calls: 60
+  latency_s:
+    mean: 4.9775
+    p50: 4.7808
+    p90: 5.9987
+  fidelity: 0.909091
+  fidelity_se: 0.061291
+  pairs_per_call: 1
+  info_rate: 0.166036
+- n: 4
+  calls: 2
+  latency_s:
+    mean: 7.426
+    p50: 7.426
+    p90: 8.019
+  fidelity: 0.0
+  fidelity_se: 0.0
+  pairs_per_call: 6
+  info_rate: 0.0
+- n: 10
+  calls: 4
+  latency_s:
+    mean: 12.8236
+    p50: 12.7328
+    p90: 13.716
+  fidelity: 0.823529
+  fidelity_se: 0.092459
+  pairs_per_call: 45
+  info_rate: 2.379911
+- n: 13
+  calls: 4
+  latency_s:
+    mean: 15.9248
+    p50: 15.6272
+    p90: 18.3357
+  fidelity: 0.952381
+  fidelity_se: 0.046471
+  pairs_per_call: 78
+  info_rate: 4.442652
+- n: 17
+  calls: 8
+  latency_s:
+    mean: 18.9149
+    p50: 17.6661
+    p90: 23.8068
+  fidelity: 0.85
+  fidelity_se: 0.039922
+  pairs_per_call: 136
+  info_rate: 5.194857
+recommended_n_static: 17
+eta_full_1v1_at_recommended_hours: 11.209163240890605
