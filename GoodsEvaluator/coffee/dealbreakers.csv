@@ -1,4 +1,19 @@
-name,enabled,productivity,comment,location_id,location_tag,province,area,region,macro_region,super_region,named_location_hex,is_coastal,topography,vegetation,climate,religion,culture,raw_material,natural_harbor_suitability,modifier,climate_winter,has_winter,has_river,is_adjacent_to_lake,location_size,soil_quality,maximum_winter_magnitude
-winter_mild,true,,Coffee cannot grow where winter occurs.,,,,,,,,,,,,,,,,,,,,,,,,mild
-winter_normal,true,,Coffee cannot grow where winter occurs.,,,,,,,,,,,,,,,,,,,,,,,,normal
-winter_severe,true,,Coffee cannot grow where winter occurs.,,,,,,,,,,,,,,,,,,,,,,,,severe
+name,enabled,comment,topography,vegetation,climate,has_river,is_adjacent_to_lake,soil_quality,maximum_winter_magnitude
+winter_mild,true,Coffee cannot grow where winter occurs.,,,,,,,mild
+winter_normal,true,Coffee cannot grow where winter occurs.,,,,,,,normal
+winter_severe,true,Coffee cannot grow where winter occurs.,,,,,,,severe
+topo_flatland,true,Traditional Arabica suffers severe heat stress in hot lowland flatlands.,flatland,,,,,,
+topo_atoll,true,Atolls are at sea level and lack proper soil for coffee.,atoll,,,,,,
+topo_wetlands,true,Wetlands are waterlogged causing coffee roots to rot.,wetlands,,,,,,
+topo_mountain_wasteland,true,Mountain wastelands are too high and freezing for coffee.,mountain_wasteland,,,,,,
+climate_arctic,true,Freezing temperatures kill coffee.,,,arctic,,,,
+climate_cold_arid,true,Cold and dry climates are lethal.,,,cold_arid,,,,
+climate_continental,true,Continental winters kill coffee.,,,continental,,,,
+climate_oceanic,true,Oceanic climates lack the heat and sunlight coffee needs.,,,oceanic,,,,
+climate_mediterranean,true,Mediterranean climates lack necessary summer rainfall.,,,mediterranean,,,,
+veg_desert,true,Desert vegetation indicates severe heat and lack of moisture.,,desert,,,,,
+veg_sparse,true,Sparse vegetation indicates insufficient rainfall or canopy.,,sparse,,,,,
+soil_permafrost,true,Permafrost immediately kills root systems.,,,,,,soil_permafrost,
+soil_barren,true,Barren soil lacks the heavy nutrients coffee requires.,,,,,,soil_barren,
+soil_awful,true,Awful soil cannot support commercial coffee fruiting.,,,,,,soil_awful,
+climate_arid_no_water,true,Arid climates require a water source for terraced farming.,,,arid,no,no,,

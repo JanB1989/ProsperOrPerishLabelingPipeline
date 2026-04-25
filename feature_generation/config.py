@@ -95,6 +95,12 @@ class FeatureGeneratorConfig:
 
     features: tuple[LocationFeatureSpec, ...]
     hash_seed: int
+    # trade_good / protect_existing_raw_good / inject_scores_only_for_vanilla_raw_good: evaluator YAML.
+    trade_good: str = "good"
+    protect_existing_raw_good: bool = True
+    # inject_scores_only_for_vanilla_raw_good: mod inject keeps MMR/productivity only on vanilla rows
+    # (raw_material == trade_good) except dealbreaker-forced rows.
+    inject_scores_only_for_vanilla_raw_good: bool = True
     dealbreaker_productivity: float = -1.0
     dealbreaker_rules: tuple[DealbreakerRule, ...] = ()
 
@@ -114,6 +120,13 @@ class FeatureGeneratorConfig:
             for column, _value in rule.conditions
         }
         return tuple(sorted(cols))
+
+    @property
+    def raw_good_protection_read_columns(self) -> tuple[str, ...]:
+        """Baseline columns needed when ``protect_existing_raw_good`` is enabled."""
+        if not self.protect_existing_raw_good:
+            return ()
+        return ("raw_material",)
 
     @property
     def feature_labels(self) -> tuple[str, ...]:
@@ -156,6 +169,54 @@ class FeatureGeneratorConfig:
 ColumnBucketSpec = NumericBucketSpec
 
 
+def used_source_column_names(
+    path: Path | str,
+    *,
+    baseline_parquet: Path | str | None = None,
+) -> tuple[str, ...]:
+    """Baseline column order for ``location_features`` with ``used: true``.
+
+    Uses only the baseline schema (no full table load) and does not read
+    ``dealbreakers.csv``, so it is safe before that file exists.
+    """
+    p = Path(path).resolve()
+    raw = yaml.safe_load(p.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"Expected mapping at top level in {p}")
+    lf = raw.get("location_features") or raw.get("locationFeatures")
+    if not isinstance(lf, dict) or not lf:
+        raise ValueError(f"{p}: 'location_features' must be a non-empty mapping")
+
+    bp = baseline_parquet
+    if bp is None:
+        bp = _resolve_baseline_parquet(p, raw)
+    else:
+        bp = Path(bp).expanduser().resolve()
+    if not bp.is_file():
+        raise FileNotFoundError(f"baseline_parquet not found: {bp}")
+
+    ordered = list(pl.scan_parquet(bp).collect_schema().names())
+    parquet_cols = set(ordered)
+    config_cols = set(lf.keys())
+    missing_in_config = sorted(parquet_cols - config_cols)
+    if missing_in_config:
+        raise ValueError(
+            f"{p}: location_features missing keys for parquet columns: {missing_in_config}"
+        )
+    extra_in_config = sorted(config_cols - parquet_cols)
+    if extra_in_config:
+        raise ValueError(
+            f"{p}: location_features has keys not in baseline parquet: {extra_in_config}"
+        )
+
+    out: list[str] = []
+    for col in ordered:
+        block = lf[col]
+        if isinstance(block, dict) and block.get("used") is True:
+            out.append(col)
+    return tuple(out)
+
+
 def load_feature_generator_config(
     path: Path | str,
     *,
@@ -178,6 +239,32 @@ def load_feature_generator_config(
     )
     if not math.isfinite(dealbreaker_productivity):
         raise ValueError(f"{p}: dealbreaker_productivity must be finite")
+
+    tg = str(raw.get("trade_good", raw.get("tradeGood", "good"))).strip()
+    if not tg:
+        tg = "good"
+    if "protect_existing_raw_good" in raw or "protectExistingRawGood" in raw:
+        pr = raw.get("protect_existing_raw_good", raw.get("protectExistingRawGood"))
+        if isinstance(pr, str):
+            s = pr.strip().lower()
+            protect_existing_raw_good = s not in {"0", "false", "no", "off", ""}
+        else:
+            protect_existing_raw_good = bool(pr)
+    else:
+        protect_existing_raw_good = True
+
+    if "inject_scores_only_for_vanilla_raw_good" in raw or "injectScoresOnlyForVanillaRawGood" in raw:
+        ir = raw.get(
+            "inject_scores_only_for_vanilla_raw_good",
+            raw.get("injectScoresOnlyForVanillaRawGood"),
+        )
+        if isinstance(ir, str):
+            si = ir.strip().lower()
+            inject_scores_only_for_vanilla_raw_good = si not in {"0", "false", "no", "off", ""}
+        else:
+            inject_scores_only_for_vanilla_raw_good = bool(ir)
+    else:
+        inject_scores_only_for_vanilla_raw_good = True
 
     lf = raw.get("location_features") or raw.get("locationFeatures")
     if not isinstance(lf, dict) or not lf:
@@ -220,6 +307,9 @@ def load_feature_generator_config(
     return FeatureGeneratorConfig(
         features=tuple(features),
         hash_seed=seed,
+        trade_good=tg,
+        protect_existing_raw_good=protect_existing_raw_good,
+        inject_scores_only_for_vanilla_raw_good=inject_scores_only_for_vanilla_raw_good,
         dealbreaker_productivity=dealbreaker_productivity,
         dealbreaker_rules=rules,
     )
@@ -243,7 +333,7 @@ def _resolve_dealbreaker_csv(config_path: Path, raw: dict[str, Any]) -> Path | N
     return path.resolve() if path.is_absolute() else (config_path.parent / path).resolve()
 
 
-_DEALBREAKER_META_COLUMNS = frozenset({"name", "enabled", "productivity", "comment"})
+_DEALBREAKER_META_COLUMNS = frozenset({"name", "enabled", "comment"})
 
 
 def _load_dealbreaker_rules(
@@ -276,20 +366,12 @@ def _load_dealbreaker_rules(
                 conditions.append((col, str(cell).strip()))
             if not conditions:
                 continue
-            prod_raw = row.get("productivity")
-            productivity = (
-                None
-                if prod_raw is None or not str(prod_raw).strip()
-                else float(prod_raw)
-            )
-            if productivity is not None and not math.isfinite(productivity):
-                raise ValueError(f"{path}:{i}: productivity must be finite")
             name = str(row.get("name") or f"row_{i}").strip() or f"row_{i}"
             rules.append(
                 DealbreakerRule(
                     name=name,
                     conditions=tuple(conditions),
-                    productivity=productivity,
+                    productivity=None,
                 )
             )
     return tuple(rules)

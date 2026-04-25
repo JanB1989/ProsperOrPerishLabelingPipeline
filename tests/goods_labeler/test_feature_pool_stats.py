@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import polars as pl
 
@@ -10,7 +10,8 @@ def test_feature_pool_stats_counts_dealbreaker_exclusions(tmp_path) -> None:
     pl.DataFrame(
         {
             "location_tag": ["loc_a", "loc_b", "loc_c"],
-            "raw_material": ["coffee", "coffee", "coffee"],
+            # loc_b is dealbroken; loc_c matches the winter rule but is vanilla coffee so protected.
+            "raw_material": ["coffee", "tea", "coffee"],
             "maximum_winter_magnitude": ["none", "severe", "severe"],
         }
     ).write_parquet(baseline)
@@ -42,9 +43,9 @@ labeling_model_config:
     (tmp_path / "dealbreakers.csv").write_text(
         "\n".join(
             [
-                "name,enabled,productivity,comment,location_tag,raw_material,"
+                "name,enabled,comment,location_tag,raw_material,"
                 "maximum_winter_magnitude",
-                "winter,true,,winter impossible,,,severe",
+                "winter,true,winter impossible,,,severe",
             ]
         )
         + "\n",
@@ -54,10 +55,18 @@ labeling_model_config:
     stats = feature_pool_stats(cfg)
 
     assert stats.baseline_locations == 3
-    assert stats.locations_remaining == 1
-    assert stats.locations_excluded == 2
+    assert stats.locations_remaining == 2
+    assert stats.locations_excluded == 1
     assert stats.combinations_total == 2
-    assert stats.combinations_remaining == 1
-    assert stats.combinations_excluded == 1
+    assert stats.combinations_remaining == 2
+    assert stats.combinations_excluded == 0
     assert stats.dealbreaker_rules == 1
-    assert "1/2 remaining" in stats.summary()
+    assert stats.protect_existing_raw_good is True
+    assert stats.raw_good_spare_locations == 1
+    assert stats.raw_good_spare_combinations == 1
+    assert stats.raw_good_spare_combinations_exclusive == 1
+    s = stats.summary()
+    assert "2/2 remaining" in s and "2/3 remaining" in s
+    assert "raw_good protection" in s
+    assert "spared 1 location(s)" in s
+    assert "1 of those hashes" in s

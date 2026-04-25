@@ -1,4 +1,4 @@
-"""Create/update per-good dealbreaker CSV firewall tables."""
+﻿"""Create/update per-good dealbreaker CSV firewall tables."""
 
 from __future__ import annotations
 
@@ -9,7 +9,9 @@ from typing import Any
 
 import yaml
 
-META_COLUMNS = ("name", "enabled", "productivity", "comment")
+from feature_generation.config import used_source_column_names
+
+META_COLUMNS = ("name", "enabled", "comment")
 
 
 @dataclass(frozen=True)
@@ -39,11 +41,9 @@ def _csv_path(config_yaml: Path, raw: dict[str, Any], explicit: Path | None) -> 
     return _resolve(str(val), config_yaml.parent)
 
 
-def _config_feature_columns(config_yaml: Path, raw: dict[str, Any]) -> tuple[str, ...]:
-    lf = raw.get("location_features") or raw.get("locationFeatures")
-    if not isinstance(lf, dict) or not lf:
-        raise ValueError(f"{config_yaml}: location_features must be a non-empty mapping")
-    return tuple(str(k) for k in lf.keys())
+def _used_feature_columns(config_yaml: Path) -> tuple[str, ...]:
+    """Columns that appear in prompts / hashing: ``used: true``, baseline column order."""
+    return used_source_column_names(config_yaml)
 
 
 def sync_dealbreaker_csv(
@@ -51,12 +51,12 @@ def sync_dealbreaker_csv(
     *,
     output: Path | None = None,
 ) -> DealbreakerCsvSyncResult:
-    """Create/update dealbreaker CSV columns to match ``location_features`` exactly."""
+    """Create/update dealbreaker CSV columns to match used ``location_features`` only."""
     cfg = Path(config_yaml).resolve()
     raw = yaml.safe_load(cfg.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ValueError(f"{cfg}: top level must be a mapping")
-    feature_columns = _config_feature_columns(cfg, raw)
+    feature_columns = _used_feature_columns(cfg)
     header = [*META_COLUMNS, *feature_columns]
     out = _csv_path(cfg, raw, output)
     rows: list[dict[str, str]] = []

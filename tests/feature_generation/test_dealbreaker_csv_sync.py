@@ -1,28 +1,51 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import csv
 
-from feature_generation.dealbreaker_csv import sync_dealbreaker_csv
+import polars as pl
+
+from feature_generation.config import used_source_column_names
+from feature_generation.dealbreaker_csv import META_COLUMNS, sync_dealbreaker_csv
 
 
-def _write_config(path, columns: list[str]) -> None:
-    blocks = "\n".join(f"  {c}:\n    used: false\n    kind: categorical" for c in columns)
-    path.write_text(
-        f"""
-trade_good: test
-dealbreaker_rules_csv: dealbreakers.csv
-location_features:
-{blocks}
-""".lstrip(),
+def _write_fixture(tmp_path, *, b_used: bool, c_used: bool) -> object:
+    baseline = tmp_path / "baseline.parquet"
+    pl.DataFrame({"a": ["x"], "b": ["y"], "c": ["z"]}).write_parquet(baseline)
+
+    def block(name: str, used: bool, label: str, values: dict[str, str]) -> str:
+        u = "true" if used else "false"
+        if not values:
+            return f"  {name}:\n    used: {u}\n    kind: categorical\n"
+        vals = "\n".join(f"      {k}: {v}" for k, v in values.items())
+        return (
+            f"  {name}:\n    used: {u}\n    kind: categorical\n"
+            f"    label: {label}\n    values:\n{vals}\n"
+        )
+
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        "\n".join(
+            [
+                "trade_good: test",
+                "baseline_parquet: baseline.parquet",
+                "dealbreaker_rules_csv: dealbreakers.csv",
+                "location_features:",
+                block("a", True, "A", {"x": "x"}),
+                block("b", b_used, "B", {"y": "y"} if b_used else {}),
+                block("c", c_used, "C", {"z": "z"} if c_used else {}),
+            ]
+        ),
         encoding="utf-8",
     )
+    return cfg
 
 
-def test_sync_dealbreaker_csv_matches_config_columns_and_preserves_rows(tmp_path) -> None:
-    cfg = tmp_path / "config.yaml"
-    _write_config(cfg, ["a", "b"])
+def test_sync_dealbreaker_csv_matches_used_columns_and_preserves_rows(tmp_path) -> None:
+    cfg = _write_fixture(tmp_path, b_used=True, c_used=False)
 
     first = sync_dealbreaker_csv(cfg)
+    assert first.columns == ("name", "enabled", "comment", "a", "b")
+    assert first.columns[3:] == used_source_column_names(cfg)
     assert first.added_columns == ("a", "b")
     assert first.removed_columns == ()
 
@@ -39,12 +62,62 @@ def test_sync_dealbreaker_csv_matches_config_columns_and_preserves_rows(tmp_path
             }
         )
 
-    _write_config(cfg, ["a", "c"])
-    second = sync_dealbreaker_csv(cfg)
+    cfg2 = _write_fixture(tmp_path, b_used=False, c_used=True)
+    second = sync_dealbreaker_csv(cfg2)
 
+    assert second.columns == ("name", "enabled", "comment", "a", "c")
+    assert second.columns[3:] == used_source_column_names(cfg2)
     assert second.added_columns == ("c",)
     assert second.removed_columns == ("b",)
     rows = list(csv.DictReader(csv_path.open(encoding="utf-8")))
     assert rows[0]["a"] == "x"
     assert rows[0]["c"] == ""
     assert "b" not in rows[0]
+
+
+def test_sync_dealbreaker_csv_strips_unused_parquet_columns_from_header(tmp_path) -> None:
+    """Regression: CSV must not retain location_features with used: false."""
+    baseline = tmp_path / "baseline.parquet"
+    pl.DataFrame(
+        {"a": ["x"], "b": ["y"], "c": ["z"], "d": ["w"]},
+    ).write_parquet(baseline)
+
+    def cat_block(name: str, used: bool, label: str, values: dict[str, str]) -> str:
+        u = "true" if used else "false"
+        vals = "\n".join(f"      {k}: {v}" for k, v in values.items())
+        return (
+            f"  {name}:\n    used: {u}\n    kind: categorical\n"
+            f"    label: {label}\n    values:\n{vals}\n"
+        )
+
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        "\n".join(
+            [
+                "trade_good: test",
+                "baseline_parquet: baseline.parquet",
+                "dealbreaker_rules_csv: dealbreakers.csv",
+                "location_features:",
+                cat_block("a", True, "A", {"x": "x"}),
+                cat_block("b", False, "B", {}),
+                cat_block("c", False, "C", {}),
+                cat_block("d", False, "D", {}),
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    wide = ",".join([*META_COLUMNS, "a", "b", "c", "d"]) + "\n"
+    (tmp_path / "dealbreakers.csv").write_text(wide, encoding="utf-8")
+
+    r = sync_dealbreaker_csv(cfg)
+    expected = ("name", "enabled", "comment", "a")
+    assert r.columns == expected
+    assert set(r.removed_columns) == {"b", "c", "d"}
+    assert used_source_column_names(cfg) == ("a",)
+
+    with (tmp_path / "dealbreakers.csv").open(encoding="utf-8", newline="") as f:
+        header = next(csv.reader(f))
+    assert header == list(expected)
+    forbidden = {"b", "c", "d", "productivity", "location_tag", "religion", "province"}
+    assert forbidden.isdisjoint(header)

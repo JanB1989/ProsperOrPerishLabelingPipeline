@@ -1,4 +1,4 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import polars as pl
 
@@ -16,7 +16,8 @@ def _write_dealbreaker_fixture(tmp_path) -> tuple[pl.DataFrame, object]:
     df = pl.DataFrame(
         {
             "location_tag": ["loc_good", "loc_blocked"],
-            "raw_material": ["coffee", "coffee"],
+            # Blocked row must not be vanilla ``coffee`` or default raw-good protection clears the dealbreaker.
+            "raw_material": ["coffee", "tea"],
             "super_region": ["andes", "andes"],
             "maximum_winter_magnitude": ["none", "severe"],
             "has_river": [True, False],
@@ -59,10 +60,10 @@ location_features:
     (tmp_path / "dealbreakers.csv").write_text(
         "\n".join(
             [
-                "name,enabled,productivity,comment,location_tag,raw_material,super_region,"
+                "name,enabled,comment,location_tag,raw_material,super_region,"
                 "maximum_winter_magnitude,has_river",
-                "winter,true,-0.25,winter impossible,,,,severe,",
-                "no_river,true,,river required,,,,,false",
+                "winter,true,winter impossible,,,,severe,",
+                "no_river,true,river required,,,,,false",
             ]
         )
         + "\n",
@@ -110,7 +111,7 @@ def test_dealbreakers_can_be_marked_without_excluding_for_injection(tmp_path) ->
         {
             "location_tag": "loc_blocked",
             DEALBREAKER_COLUMN: True,
-            DEALBREAKER_PRODUCTIVITY_COLUMN: -0.25,
+            DEALBREAKER_PRODUCTIVITY_COLUMN: None,
         },
         {
             "location_tag": "loc_good",
@@ -118,3 +119,117 @@ def test_dealbreakers_can_be_marked_without_excluding_for_injection(tmp_path) ->
             DEALBREAKER_PRODUCTIVITY_COLUMN: None,
         },
     ]
+
+
+def test_existing_raw_good_keeps_matching_locations_in_labeler_pool(tmp_path) -> None:
+    """Locations that already have this good as ``raw_material`` are never dealbroken away."""
+    baseline = tmp_path / "baseline.parquet"
+    pl.DataFrame(
+        {
+            "location_tag": ["loc_mild", "loc_severe_vanilla"],
+            "raw_material": ["coffee", "coffee"],
+            "maximum_winter_magnitude": ["none", "severe"],
+            "has_river": [True, True],
+        }
+    ).write_parquet(baseline)
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        """
+trade_good: coffee
+baseline_parquet: baseline.parquet
+dealbreaker_rules_csv: dealbreakers.csv
+location_features:
+  location_tag:
+    used: false
+    kind: identifier
+  raw_material:
+    used: false
+    kind: categorical
+  maximum_winter_magnitude:
+    used: true
+    kind: categorical
+    label: Winter
+    values:
+      none: none
+      severe: {label: severe}
+  has_river:
+    used: true
+    kind: boolean
+    label: River
+    true_as: {label: 'yes'}
+    false_as: {label: 'no'}
+""".lstrip(),
+        encoding="utf-8",
+    )
+    (tmp_path / "dealbreakers.csv").write_text(
+        "\n".join(
+            [
+                "name,enabled,comment,location_tag,raw_material,"
+                "maximum_winter_magnitude,has_river",
+                "winter,true,too cold,,,severe,",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    df = pl.read_parquet(baseline)
+    out = add_feature_hash_to_locations(df, cfg, exclude_dealbreakers=True).sort("location_tag")
+    assert out["location_tag"].to_list() == ["loc_mild", "loc_severe_vanilla"]
+
+
+def test_protect_existing_raw_good_false_still_excludes_vanilla_raw_good(tmp_path) -> None:
+    baseline = tmp_path / "baseline.parquet"
+    pl.DataFrame(
+        {
+            "location_tag": ["loc_good", "loc_blocked"],
+            "raw_material": ["coffee", "coffee"],
+            "maximum_winter_magnitude": ["none", "severe"],
+            "has_river": [True, True],
+        }
+    ).write_parquet(baseline)
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        """
+trade_good: coffee
+protect_existing_raw_good: false
+baseline_parquet: baseline.parquet
+dealbreaker_rules_csv: dealbreakers.csv
+location_features:
+  location_tag:
+    used: false
+    kind: identifier
+  raw_material:
+    used: false
+    kind: categorical
+  maximum_winter_magnitude:
+    used: true
+    kind: categorical
+    label: Winter
+    values:
+      none: none
+      severe: {label: severe}
+  has_river:
+    used: true
+    kind: boolean
+    label: River
+    true_as: {label: 'yes'}
+    false_as: {label: 'no'}
+""".lstrip(),
+        encoding="utf-8",
+    )
+    (tmp_path / "dealbreakers.csv").write_text(
+        "\n".join(
+            [
+                "name,enabled,comment,location_tag,raw_material,"
+                "maximum_winter_magnitude,has_river",
+                "winter,true,too cold,,,severe,",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    df = pl.read_parquet(baseline)
+    out = add_feature_hash_to_locations(df, cfg, exclude_dealbreakers=True)
+    assert out["location_tag"].to_list() == ["loc_good"]

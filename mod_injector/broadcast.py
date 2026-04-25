@@ -21,6 +21,66 @@ from goods_labeler.openskill_state import rebuild_ratings_from_runs
 from mod_injector.scaling import ScaleMode, apply_scale
 
 
+def mask_scores_to_vanilla_raw_good_rows(
+    df: pl.DataFrame,
+    *,
+    trade_good: str,
+    enabled: bool,
+    raw_col: str = "raw_material",
+    productivity_col: str = "productivity",
+    dealbreaker_col: str = DEALBREAKER_COLUMN,
+) -> pl.DataFrame:
+    """Clear OpenSkill outputs on rows that are not dealbreaker-forced and not vanilla ``trade_good``.
+
+    When *enabled*, only locations whose ``raw_material`` matches ``trade_good`` (case-insensitive)
+    keep ``mmr`` / ``mu`` / ``sigma`` / ``openskill_player`` / *productivity_col*; dealbreaker rows
+    keep forced productivity from :func:`apply_dealbreaker_productivity`.
+    """
+    if not enabled:
+        return df
+    tg = (trade_good or "").strip().lower()
+    if not tg or raw_col not in df.columns:
+        return df
+    rm = pl.col(raw_col).cast(pl.String).str.strip_chars().fill_null("").str.to_lowercase()
+    vanilla = rm == pl.lit(tg)
+    if dealbreaker_col in df.columns:
+        keep = pl.col(dealbreaker_col).fill_null(False) | vanilla
+    else:
+        keep = vanilla
+    score_cols = [
+        c
+        for c in ("mmr", "mu", "sigma", "openskill_player", productivity_col)
+        if c in df.columns
+    ]
+    if not score_cols:
+        return df
+    return df.with_columns(
+        [pl.when(keep).then(pl.col(c)).otherwise(None).alias(c) for c in score_cols]
+    )
+
+
+def keep_scores_for_raw_material_rows(
+    df: pl.DataFrame,
+    *,
+    raw_col: str = "raw_material",
+    productivity_col: str = "productivity",
+) -> pl.DataFrame:
+    """Keep export scores only on locations that have any vanilla raw material."""
+    if raw_col not in df.columns:
+        return df
+    has_raw = pl.col(raw_col).is_not_null()
+    score_cols = [
+        c
+        for c in ("mmr", "mu", "sigma", "openskill_player", productivity_col)
+        if c in df.columns
+    ]
+    if not score_cols:
+        return df
+    return df.with_columns(
+        [pl.when(has_raw).then(pl.col(c)).otherwise(None).alias(c) for c in score_cols]
+    )
+
+
 def apply_dealbreaker_productivity(
     df: pl.DataFrame,
     cfg: FeatureGeneratorConfig,
@@ -51,7 +111,16 @@ def compute_mmr_table(
     cfg_path = Path(evaluator_yaml).resolve()
     base = baseline if baseline is not None else pl.read_parquet(lp.baseline_parquet)
     fgc = load_feature_generator_config(cfg_path)
-    cols = list(dict.fromkeys(["location_tag", *fgc.source_columns, *fgc.dealbreaker_columns]))
+    cols = list(
+        dict.fromkeys(
+            [
+                "location_tag",
+                *fgc.source_columns,
+                *fgc.dealbreaker_columns,
+                *fgc.raw_good_protection_read_columns,
+            ]
+        )
+    )
     sub = base.select([c for c in cols if c in base.columns])
     hashed = add_feature_hash_to_locations(
         sub,
@@ -122,7 +191,16 @@ def broadcast_to_locations(
 ) -> pl.DataFrame:
     cfg_path = Path(evaluator_yaml).resolve()
     fgc = load_feature_generator_config(cfg_path)
-    cols = list(dict.fromkeys(["location_tag", *fgc.source_columns, *fgc.dealbreaker_columns]))
+    cols = list(
+        dict.fromkeys(
+            [
+                "location_tag",
+                *fgc.source_columns,
+                *fgc.dealbreaker_columns,
+                *fgc.raw_good_protection_read_columns,
+            ]
+        )
+    )
     extras = [c for c in extra_baseline_columns if c in baseline.columns and c not in cols]
     sub = baseline.select([c for c in cols + extras if c in baseline.columns])
     hashed = add_feature_hash_to_locations(
@@ -157,6 +235,8 @@ def scores_for_good(
     mmr_mean_center: bool = True,
 ) -> pl.DataFrame:
     lp = load_labeling_config(evaluator_yaml)
+    cfg_path = Path(evaluator_yaml).resolve()
+    fgc = load_feature_generator_config(cfg_path)
     base_path = baseline_parquet if baseline_parquet is not None else lp.baseline_parquet
     baseline = pl.read_parquet(base_path)
     mmr_table = compute_mmr_table(evaluator_yaml, baseline=baseline)
@@ -169,10 +249,8 @@ def scores_for_good(
         mmr_mean_center=mmr_mean_center,
         **(scale_args or {}),
     )
-    scaled = apply_dealbreaker_productivity(
-        scaled,
-        load_feature_generator_config(evaluator_yaml),
-    )
+    scaled = apply_dealbreaker_productivity(scaled, fgc)
+    scaled = keep_scores_for_raw_material_rows(scaled)
     out = scaled.with_columns(pl.lit(lp.trade_good).alias("good"))
     keep = [
         c

@@ -18,6 +18,7 @@ from llm_client.config import LabelingModelConfig
 from .config import (
     LabelingPaths,
     feature_and_llm_config,
+    load_calibration_scheduler_config,
     load_labeling_config,
     load_testing_stability_config,
 )
@@ -345,6 +346,12 @@ def run_labeling_session(
     """
     Continuous production labeling until Ctrl+C. Appends to Parquet each round; safe to resume.
 
+    If ``calibration.yaml`` is missing, unreadable, or its **fingerprint** no longer matches
+    the evaluator (model, prompt, ``location_features``, or N bounds), runs a calibration
+    sweep first using ``calibration_config`` from the evaluator YAML (same defaults as
+    ``python -m goods_labeler --calibrate``), then continues in the calibrated scheduler mode.
+    Pass ``--ignore-stale-calibration`` to keep an old artifact without re-running calibration.
+
     Per-round output is one timing line + one progress line (coverage, sigma-median,
     phase, top tag). A full leaderboard + distribution snapshot prints every
     ``_SNAPSHOT_EVERY`` rounds and once on exit. The exit summary also reports how much
@@ -364,13 +371,53 @@ def run_labeling_session(
     fatal, warn = _setup_calibration_session(
         yp, paths, fcfg, llm_cfg, ignore_stale=ignore_stale_calibration
     )
-    if fatal:
-        print(f"[session] ERROR: {fatal}", file=sys.stderr)
-        print(
-            "[session] Run: uv run python -m goods_labeler --config <evaluator.yaml> --calibrate",
-            file=sys.stderr,
+
+    def _rerun_calibration_and_reload() -> bool:
+        nonlocal fatal, warn
+        from .calibration import run_calibration
+
+        sched = load_calibration_scheduler_config(yp)
+        run_calibration(
+            yp,
+            budget_seconds=float(sched.budget_seconds),
+            pool_size=sched.pool_size,
+            grid=sched.grid,
+            alpha=sched.alpha,
+            verbose=True,
         )
-        return
+        _session_ctx.clear_production_calibration()
+        fatal, warn = _setup_calibration_session(
+            yp, paths, fcfg, llm_cfg, ignore_stale=ignore_stale_calibration
+        )
+        if fatal:
+            print(f"[session] ERROR: {fatal}", file=sys.stderr)
+            print(
+                "[session] After calibration sweep, setup still failed. Try "
+                "`--ignore-stale-calibration` or inspect goods_data_dir/calibration.yaml.",
+                file=sys.stderr,
+            )
+            return False
+        return True
+
+    if fatal:
+        print(
+            f"[session] {fatal}\n"
+            "[session] Re-running calibration sweep using `calibration_config` from the "
+            "evaluator YAML, then continuing with production labeling.",
+            flush=True,
+        )
+        if not _rerun_calibration_and_reload():
+            return
+    elif not _session_ctx.get_production_calibration()[1]:
+        print(
+            "[session] No calibration.yaml under goods_data_dir; running a calibration sweep "
+            "using `calibration_config` from the evaluator YAML (same defaults as --calibrate), "
+            "then continuing with production labeling.",
+            flush=True,
+        )
+        if not _rerun_calibration_and_reload():
+            return
+
     if warn:
         print(warn)
 

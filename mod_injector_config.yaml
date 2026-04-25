@@ -9,8 +9,3 @@ defaults:
   scale_args: {}
   round_decimals: 2
   drop_zero_productivity: true
-
-goods:
-  - trade_good: coffee
-    evaluator_config: "GoodsEvaluator/coffee/config.yaml"
-    enabled: true

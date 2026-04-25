@@ -96,7 +96,25 @@ def _transform_exprs(cfg: FeatureGeneratorConfig) -> list[pl.Expr]:
     return [_transform_expr(s) for s in cfg.used_specs]
 
 
-def _dealbreaker_mask_expr(cfg: FeatureGeneratorConfig) -> pl.Expr:
+def _existing_raw_good_match_expr(cfg: FeatureGeneratorConfig) -> pl.Expr:
+    """True when baseline ``raw_material`` equals this evaluator's ``trade_good`` (case-insensitive)."""
+    if not cfg.protect_existing_raw_good:
+        return pl.lit(False)
+    tg = (cfg.trade_good or "").strip().lower()
+    if not tg:
+        return pl.lit(False)
+    rm = (
+        pl.col("raw_material")
+        .cast(pl.String)
+        .str.strip_chars()
+        .fill_null("")
+        .str.to_lowercase()
+    )
+    return rm == pl.lit(tg)
+
+
+def dealbreaker_base_mask_expr(cfg: FeatureGeneratorConfig) -> pl.Expr:
+    """True when dealbreaker rules / inline values match, **before** ``protect_existing_raw_good``."""
     expr: pl.Expr | None = None
     for spec in cfg.used_specs:
         if not spec.dealbreaker_values:
@@ -107,6 +125,13 @@ def _dealbreaker_mask_expr(cfg: FeatureGeneratorConfig) -> pl.Expr:
         part = _dealbreaker_rule_expr(cfg, rule)
         expr = part if expr is None else (expr | part)
     return expr if expr is not None else pl.lit(False)
+
+
+def _dealbreaker_mask_expr(cfg: FeatureGeneratorConfig) -> pl.Expr:
+    base = dealbreaker_base_mask_expr(cfg)
+    if not cfg.protect_existing_raw_good:
+        return base
+    return base & ~_existing_raw_good_match_expr(cfg)
 
 
 def _dealbreaker_productivity_expr(cfg: FeatureGeneratorConfig) -> pl.Expr:
@@ -205,6 +230,13 @@ def add_feature_hash_to_locations(
     cfg = config if isinstance(config, FeatureGeneratorConfig) else load_feature_generator_config(
         config
     )
+    if cfg.protect_existing_raw_good and (exclude_dealbreakers or include_dealbreaker_column):
+        for c in cfg.raw_good_protection_read_columns:
+            if c not in df.columns:
+                raise ValueError(
+                    f"DataFrame missing column {c!r} required for protect_existing_raw_good. "
+                    f"Available: {df.columns}"
+                )
     missing = [c for c in cfg.source_columns if c not in df.columns]
     if missing:
         raise ValueError(

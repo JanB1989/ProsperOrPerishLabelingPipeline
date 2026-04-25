@@ -35,7 +35,7 @@ uv run python -m ipykernel install --user --name prosper-labeling --display-name
 
 Package **`mod_injector`** rebuilds OpenSkill **MMR** from each good’s `*_ranking_runs.parquet`, **broadcasts** it to every baseline location via **`feature_hash`** (same hash → same MMR), applies configurable **scaling** to `productivity` in `[-1, 1]`, validates **raw_material** coverage, and writes the **Prosper or Perish Farming** per-location static modifiers (template under [`mod_templates/prosper_or_perish_farming/`](mod_templates/prosper_or_perish_farming)).
 
-- **Config:** [`mod_injector_config.yaml`](mod_injector_config.yaml) at repo root — `mod_output_dir`, `template_dir`, `baseline_parquet`, `defaults.scale` (default `rank_uniform`), and a `goods:` list with `evaluator_config` pointing at each good’s `GoodsEvaluator/<good>/config.yaml`.
+- **Config:** [`mod_injector_config.yaml`](mod_injector_config.yaml) at repo root — `mod_output_dir`, `template_dir`, `baseline_parquet`, `defaults.scale` (default `rank_uniform`). If **`goods`** is omitted, **`null`**, or **`[]`**, every subfolder of [`GoodsEvaluator/`](GoodsEvaluator) that contains `config.yaml` is loaded (sorted by folder name); `trade_good` is read from each YAML (else the folder name). Override with an explicit **`goods:`** list when you need per-good `enabled`, custom `evaluator_config` paths, or `scale` / `scale_args`. Optional **`goods_evaluator_root`** (default `GoodsEvaluator`) points at that directory relative to the config file.
 - **CLI** (from repo root; use `uv sync` so `mod_injector` is installed):
 
 ```powershell
@@ -67,7 +67,9 @@ Each goods evaluator YAML (e.g. [`GoodsEvaluator/fish/config.yaml`](GoodsEvaluat
 - **`location_features`** — one entry per column in `baseline_parquet`, using **original column names**. This must match the parquet schema exactly (extra/missing keys are errors).
 - **`used: true|false`** — used columns are transformed, included in `feature_hash`, and shown to the LLM under **`label`**. Unused rows document inventory for the good.
 - **Transforms** — categoricals map raw tokens to display strings (`values:`); booleans use `true_as` / `false_as`; numerics use `transform:` (`type: bucket | bin | passthrough`).
-- **Dealbreakers** — optional per-good hard exclusions. Add top-level `dealbreaker_productivity` (default `-1.0`) and `dealbreaker_rules_csv: dealbreakers.csv`. The CSV is a firewall table with metadata columns `name,enabled,productivity,comment` followed by the current `location_features` columns. Rows are ORed, filled feature cells in a row are ANDed, and blank cells mean "don't care". Dealbreaker combinations are removed from labeling/calibration pools, but the mod injector keeps those locations and writes the fixed productivity value.
+- **Dealbreakers** — optional per-good hard exclusions. Add top-level `dealbreaker_productivity` (default `-1.0`) and `dealbreaker_rules_csv: dealbreakers.csv`. The CSV is a firewall table with metadata columns `name,enabled,comment` followed by the used `location_features` columns (see `sync_dealbreaker_csv`). Per-rule productivity overrides are not supported in the CSV; use top-level `dealbreaker_productivity` only. Rows are ORed, filled feature cells in a row are ANDed, and blank cells mean "don't care". Dealbreaker combinations are removed from labeling/calibration pools, but the mod injector keeps those locations and writes the fixed productivity value.
+- **`protect_existing_raw_good`** — default `true`. When enabled, any location whose baseline `raw_material` equals `trade_good` (case-insensitive) is **never** treated as a dealbreaker: it stays in the OpenSkill/labeling pool and is not forced to `dealbreaker_productivity` on export. This does **not** add `raw_material` to the LLM prompt unless you set `location_features.raw_material.used: true`. Set `protect_existing_raw_good: false` to restore strict dealbreaker behavior for vanilla raw-good rows.
+- **`inject_scores_only_for_vanilla_raw_good`** — default `true`. After MMR broadcast and scaling, the mod injector and `scores_for_good` **clear** `mmr` / `mu` / `sigma` / `openskill_player` / `productivity` on every row except (1) dealbreaker-forced rows and (2) rows whose `raw_material` equals `trade_good`. Other locations keep the same `feature_hash` join for diagnostics but do not receive exported scores for that good. Set `inject_scores_only_for_vanilla_raw_good: false` to restore broadcasting scores to all rows sharing a hashed feature combination.
 - **Hash stability** — `feature_hash` is `pl.struct(<used columns after transforms>).hash(seed=hash_seed)`. Changing transforms, labels of merged categoricals, or `hash_seed` changes hashes; existing OpenSkill Parquet under `goods_data_dir` may no longer match — use `reset_data: true` or a fresh `goods_data_dir`.
 
 Create or sync the dealbreaker firewall table with the current config columns:
@@ -95,11 +97,12 @@ Each **good** lives under `GoodsEvaluator/<good>/` with:
 
 The shared runtime is the top-level package **`goods_labeler`**. It runs continuous ranking rounds: each round samples canonical tags (one per feature combination), shuffles them for the prompt, calls the LLM, and appends results to Parquet under `goods_data_dir` (see e.g. [`GoodsEvaluator/fish/config.yaml`](GoodsEvaluator/fish/config.yaml)).
 
-**New good (recommended):** scaffold from an existing evaluator (defaults to copying `GoodsEvaluator/wheat`, else `fish`):
+**New good (recommended):** scaffold from an existing evaluator (defaults to copying `GoodsEvaluator/wheat`, else `fish`). There is no separate `copy` subcommand — use **`create-good`**, which copies the template folder with `shutil.copytree`. Any folder under `GoodsEvaluator/` that has a `config.yaml` can be used as `--from` (e.g. `coffee`, `wheat`).
 
 ```powershell
 cd C:\Development\ProsperOrPerishLabelingPipeline
 uv run python -m goods_labeler create-good --from wheat rice
+uv run python -m goods_labeler create-good --from coffee fish
 uv run python -m goods_labeler create-good --help
 ```
 
@@ -195,7 +198,8 @@ over integer **k** in `[n_min, n_max]`, where **contention(k)** is the mean over
 Round logs show `n=…(calibrated, score=…, fid=…, cont=…)` when the calibrated path is active.
 
 #### Currently done goods
-Fish
+
+Coffee and fish are under [`GoodsEvaluator/`](GoodsEvaluator); the mod injector picks them up automatically unless you override with an explicit `goods:` list in [`mod_injector_config.yaml`](mod_injector_config.yaml).
 
 
 #### Legacy fallback (no calibration file)

@@ -41,6 +41,9 @@ def build_location_to_goods(
     drop_zero: bool = True,
     clamp: tuple[float, float] = (-1.0, 1.0),
 ) -> dict[str, list[tuple[str, float]]]:
+    df = df.filter(pl.col("productivity").is_not_null())
+    if df.is_empty():
+        return {}
     agg = df.group_by(["location_tag", "good"]).agg(pl.col("productivity").mean().alias("productivity"))
     out: dict[str, list[tuple[str, float]]] = {}
     for row in agg.to_dicts():

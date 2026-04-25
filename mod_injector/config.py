@@ -34,6 +34,58 @@ def _resolve(path: str | Path, base: Path) -> Path:
     return p.resolve() if p.is_absolute() else (base / p).resolve()
 
 
+def _goods_evaluator_root(base: Path, raw: dict[str, Any]) -> Path:
+    key = raw.get("goods_evaluator_root") or raw.get("goodsEvaluatorRoot")
+    rel = str(key).strip() if key is not None and str(key).strip() else "GoodsEvaluator"
+    return _resolve(rel, base)
+
+
+def _discover_good_specs(cfg_path: Path, base: Path, raw: dict[str, Any]) -> list[GoodSpec]:
+    """One :class:`GoodSpec` per subfolder of ``GoodsEvaluator/`` that contains ``config.yaml``."""
+    gev = _goods_evaluator_root(base, raw)
+    if not gev.is_dir():
+        raise FileNotFoundError(
+            f"{cfg_path}: auto-discover goods expected directory {gev} (set goods_evaluator_root to override)"
+        )
+    dirs = sorted(
+        (d for d in gev.iterdir() if d.is_dir() and (d / "config.yaml").is_file()),
+        key=lambda p: p.name.lower(),
+    )
+    if not dirs:
+        raise ValueError(
+            f"{cfg_path}: auto-discover found no evaluators (no */config.yaml under {gev}). "
+            "Add a good under GoodsEvaluator/<name>/config.yaml or set an explicit goods: list."
+        )
+    goods: list[GoodSpec] = []
+    seen_trade: set[str] = set()
+    for d in dirs:
+        ypath = d / "config.yaml"
+        yraw = yaml.safe_load(ypath.read_text(encoding="utf-8"))
+        if not isinstance(yraw, dict):
+            raise ValueError(f"{ypath}: top level must be a mapping")
+        tg = str(yraw.get("trade_good", "") or "").strip().lower()
+        if not tg:
+            tg = d.name.strip().lower()
+        if not tg:
+            raise ValueError(f"{cfg_path}: could not derive trade_good for {ypath}")
+        if tg in seen_trade:
+            raise ValueError(
+                f"{cfg_path}: auto-discover duplicate trade_good {tg!r} "
+                f"(from {ypath} and another folder under {gev})"
+            )
+        seen_trade.add(tg)
+        goods.append(
+            GoodSpec(
+                trade_good=tg,
+                evaluator_config=ypath.resolve(),
+                enabled=True,
+                scale=None,
+                scale_args={},
+            )
+        )
+    return goods
+
+
 def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
     cfg_path = Path(path).resolve()
     raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
@@ -47,34 +99,40 @@ def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
     baseline = _resolve(str(bq), base) if bq and str(bq).strip() else None
     defaults = raw.get("defaults") if isinstance(raw.get("defaults"), dict) else {}
     goods_raw = raw.get("goods")
-    if not isinstance(goods_raw, list) or not goods_raw:
-        raise ValueError(f"{cfg_path}: goods must be a non-empty list")
-    goods: list[GoodSpec] = []
-    for i, item in enumerate(goods_raw):
-        if not isinstance(item, dict):
-            raise ValueError(f"{cfg_path}: goods[{i}] must be a mapping")
-        tg = str(item.get("trade_good", item.get("tradeGood", ""))).strip()
-        if not tg:
-            raise ValueError(f"{cfg_path}: goods[{i}].trade_good is required")
-        ev = item.get("evaluator_config") or item.get("evaluatorConfig")
-        if not ev or not str(ev).strip():
-            raise ValueError(f"{cfg_path}: goods[{i}].evaluator_config is required")
-        evp = _resolve(str(ev).strip(), base)
-        en = item.get("enabled", True)
-        enabled = bool(en) if not isinstance(en, str) else en.strip().lower() in {"1", "true", "yes", "on"}
-        sc = item.get("scale")
-        scale = str(sc).strip() if sc is not None and str(sc).strip() else None
-        sa = item.get("scale_args") or item.get("scaleArgs")
-        scale_args = dict(sa) if isinstance(sa, dict) else {}
-        goods.append(
-            GoodSpec(
-                trade_good=tg,
-                evaluator_config=evp,
-                enabled=enabled,
-                scale=scale,
-                scale_args=scale_args,
+    goods: list[GoodSpec]
+    if goods_raw is None or goods_raw == []:
+        goods = _discover_good_specs(cfg_path, base, raw)
+    elif isinstance(goods_raw, list):
+        goods = []
+        for i, item in enumerate(goods_raw):
+            if not isinstance(item, dict):
+                raise ValueError(f"{cfg_path}: goods[{i}] must be a mapping")
+            tg = str(item.get("trade_good", item.get("tradeGood", ""))).strip()
+            if not tg:
+                raise ValueError(f"{cfg_path}: goods[{i}].trade_good is required")
+            ev = item.get("evaluator_config") or item.get("evaluatorConfig")
+            if not ev or not str(ev).strip():
+                raise ValueError(f"{cfg_path}: goods[{i}].evaluator_config is required")
+            evp = _resolve(str(ev).strip(), base)
+            en = item.get("enabled", True)
+            enabled = bool(en) if not isinstance(en, str) else en.strip().lower() in {"1", "true", "yes", "on"}
+            sc = item.get("scale")
+            scale = str(sc).strip() if sc is not None and str(sc).strip() else None
+            sa = item.get("scale_args") or item.get("scaleArgs")
+            scale_args = dict(sa) if isinstance(sa, dict) else {}
+            goods.append(
+                GoodSpec(
+                    trade_good=tg,
+                    evaluator_config=evp,
+                    enabled=enabled,
+                    scale=scale,
+                    scale_args=scale_args,
+                )
             )
-        )
+        if not goods:
+            raise ValueError(f"{cfg_path}: goods list is empty; omit goods to auto-discover from GoodsEvaluator/")
+    else:
+        raise ValueError(f"{cfg_path}: goods must be a list, empty list for auto-discover, or omitted")
     return ModInjectorConfig(
         config_path=cfg_path,
         mod_name=mod_name,

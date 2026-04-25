@@ -15,11 +15,17 @@ from mod_injector.broadcast import (
     apply_dealbreaker_productivity,
     broadcast_to_locations,
     compute_mmr_table,
+    keep_scores_for_raw_material_rows,
 )
 from mod_injector.cli_feedback import banner, bullet, done_summary, kv, phase, subbanner
 from mod_injector.config import ModInjectorConfig, load_mod_injector_config
+from mod_injector.readiness import check_good_readiness
 from mod_injector.scaling import ScaleMode, apply_scale
-from mod_injector.validation import check_hash_broadcast_consistency, check_raw_material_coverage
+from mod_injector.validation import (
+    check_export_raw_material_coverage,
+    check_hash_broadcast_consistency,
+    check_raw_material_coverage,
+)
 from mod_injector.writer import build_location_to_goods, write_mod
 
 
@@ -48,58 +54,116 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
             f"baseline_parquet missing or not found: {baseline_path}. Set baseline_parquet in {cfg.config_path}"
         )
     baseline = pl.read_parquet(baseline_path)
-    phase(1, 3, "Broadcast + validate per good")
-    for g in cfg.goods:
-        if not g.enabled:
-            continue
-        if goods_filter is not None and g.trade_good not in goods_filter:
-            continue
-        if not g.evaluator_config.is_file():
-            raise FileNotFoundError(f"evaluator config not found: {g.evaluator_config}")
-        mode, scale_args = _scale_for_good(cfg, g, cli_scale)
-        mmr_mean_center = bool(cfg.defaults.get("mmr_mean_center", True))
-        fgc = load_feature_generator_config(g.evaluator_config)
-        mmr_t = compute_mmr_table(g.evaluator_config, baseline=baseline)
-        broad = broadcast_to_locations(baseline, g.evaluator_config, mmr_t)
-        check_hash_broadcast_consistency(broad)
-        scaled = apply_scale(
-            broad,
-            mode=mode,
-            mmr_col="mmr",
-            out_col="productivity",
-            mmr_mean_center=mmr_mean_center,
-            **scale_args,
-        )
-        scaled = apply_dealbreaker_productivity(scaled, fgc)
-        sc = scaled.with_columns(pl.lit(g.trade_good).alias("good"))
-        keep = [
-            c
-            for c in (
-                "location_tag",
-                "good",
-                "productivity",
-                "raw_material",
-                "super_region",
-                "feature_hash",
-                "mmr",
-                DEALBREAKER_COLUMN,
-            )
-            if c in sc.columns
-        ]
-        sc = sc.select(keep)
-        check_raw_material_coverage(
-            sc,
-            baseline,
-            g.trade_good,
-            strict=True,
-            dealbreaker_col=DEALBREAKER_COLUMN,
-        )
-        frames.append(sc)
-    if not frames:
+    selected = [
+        g
+        for g in cfg.goods
+        if g.enabled and (goods_filter is None or g.trade_good in goods_filter)
+    ]
+    if not selected:
         print("ERROR: no goods selected or all disabled.", file=sys.stderr)
         return 1
+
+    phase(1, 4, "Check labeling readiness")
+    ready_goods = []
+    skipped_goods: list[tuple[str, str]] = []
+    for g in selected:
+        if not g.evaluator_config.is_file():
+            reason = f"evaluator config not found: {g.evaluator_config}"
+            skipped_goods.append((g.trade_good, reason))
+            bullet(f"SKIP {g.trade_good}: {reason}")
+            continue
+        try:
+            readiness = check_good_readiness(
+                trade_good=g.trade_good,
+                evaluator_config=g.evaluator_config,
+                baseline=baseline,
+            )
+        except (FileNotFoundError, ValueError) as e:
+            reason = str(e)
+            skipped_goods.append((g.trade_good, reason))
+            bullet(f"SKIP {g.trade_good}: {reason}")
+            continue
+        if readiness.ready:
+            ready_goods.append(g)
+            bullet(
+                f"OK {g.trade_good}: parse-ok runs {readiness.parse_ok_runs}/{readiness.total_runs}; "
+                f"activated {readiness.activated_tags}/{readiness.pool_tags}"
+            )
+        else:
+            skipped_goods.append((g.trade_good, readiness.reason))
+            bullet(
+                f"SKIP {g.trade_good}: {readiness.reason}; "
+                f"parse-ok runs {readiness.parse_ok_runs}/{readiness.total_runs}; "
+                f"activated {readiness.activated_tags}/{readiness.pool_tags}"
+            )
+    if not ready_goods:
+        print("ERROR: no goods passed labeling readiness; nothing to export.", file=sys.stderr)
+        return 1
+
+    phase(2, 4, "Broadcast + validate per ready good")
+    exported_goods: list[str] = []
+    failed_goods: list[tuple[str, str]] = []
+    for g in ready_goods:
+        mode, scale_args = _scale_for_good(cfg, g, cli_scale)
+        mmr_mean_center = bool(cfg.defaults.get("mmr_mean_center", True))
+        try:
+            fgc = load_feature_generator_config(g.evaluator_config)
+            mmr_t = compute_mmr_table(g.evaluator_config, baseline=baseline)
+            broad = broadcast_to_locations(baseline, g.evaluator_config, mmr_t)
+            check_hash_broadcast_consistency(broad)
+            scaled = apply_scale(
+                broad,
+                mode=mode,
+                mmr_col="mmr",
+                out_col="productivity",
+                mmr_mean_center=mmr_mean_center,
+                **scale_args,
+            )
+            scaled = apply_dealbreaker_productivity(scaled, fgc)
+            scaled = keep_scores_for_raw_material_rows(scaled)
+            sc = scaled.with_columns(pl.lit(g.trade_good).alias("good"))
+            keep = [
+                c
+                for c in (
+                    "location_tag",
+                    "good",
+                    "productivity",
+                    "raw_material",
+                    "super_region",
+                    "feature_hash",
+                    "mmr",
+                    DEALBREAKER_COLUMN,
+                )
+                if c in sc.columns
+            ]
+            sc = sc.select(keep)
+            check_raw_material_coverage(
+                sc,
+                baseline,
+                g.trade_good,
+                strict=True,
+                dealbreaker_col=DEALBREAKER_COLUMN,
+            )
+            check_export_raw_material_coverage(
+                sc,
+                baseline,
+                g.trade_good,
+                strict=True,
+                dealbreaker_col=DEALBREAKER_COLUMN,
+            )
+        except (FileNotFoundError, ValueError) as e:
+            reason = str(e)
+            failed_goods.append((g.trade_good, reason))
+            bullet(f"FAIL {g.trade_good}: {reason}")
+            continue
+        frames.append(sc)
+        exported_goods.append(g.trade_good)
+        bullet(f"OK {g.trade_good}: broadcast + validation passed")
+    if not frames:
+        print("ERROR: no goods passed broadcast validation; nothing to export.", file=sys.stderr)
+        return 1
     merged = pl.concat(frames, how="diagonal")
-    phase(2, 3, "Build location modifier map")
+    phase(3, 4, "Build location modifier map")
     rd = int(cfg.defaults.get("round_decimals", 2))
     dz = bool(cfg.defaults.get("drop_zero_productivity", cfg.defaults.get("drop_zero_rows", True)))
     loc_to_goods = build_location_to_goods(merged, round_decimals=rd, drop_zero=dz)
@@ -116,7 +180,7 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
             ]
         )
         return 0
-    phase(3, 3, "Write mod")
+    phase(4, 4, "Write mod")
     mod_path = write_mod(
         cfg.mod_output_dir,
         cfg.template_dir,
@@ -129,6 +193,9 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
             ("Mod", cfg.mod_name),
             ("Path", str(mod_path)),
             ("Locations", f"{len(loc_to_goods):,}"),
+            ("Exported goods", ", ".join(exported_goods)),
+            ("Skipped goods", ", ".join(g for g, _ in skipped_goods) or "none"),
+            ("Failed goods", ", ".join(g for g, _ in failed_goods) or "none"),
         ]
     )
     subbanner("In EU5")

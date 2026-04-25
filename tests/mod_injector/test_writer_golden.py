@@ -28,3 +28,16 @@ def test_build_location_to_goods_means_duplicates() -> None:
     )
     loc = build_location_to_goods(df, round_decimals=2, drop_zero=False)
     assert loc["x"] == [("fish", 0.3)]
+
+
+def test_build_location_to_goods_skips_null_productivity() -> None:
+    df = pl.DataFrame(
+        {
+            "location_tag": ["x", "y"],
+            "good": ["fish", "fish"],
+            "productivity": [None, 0.25],
+        }
+    )
+    loc = build_location_to_goods(df, round_decimals=2, drop_zero=False)
+    assert "x" not in loc
+    assert loc["y"] == [("fish", 0.25)]

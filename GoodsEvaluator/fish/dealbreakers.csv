@@ -1,0 +1,2 @@
+name,enabled,comment,is_coastal,topography,climate,natural_harbor_suitability,has_river,is_adjacent_to_lake,maximum_winter_magnitude
+inland_no_mapped_water,true,No coastline river or lake means no meaningful marine or freshwater fishery,no,,,,no,no,

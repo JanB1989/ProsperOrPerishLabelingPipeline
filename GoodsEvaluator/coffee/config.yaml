@@ -1,22 +1,23 @@
-trade_good: coffee
+﻿trade_good: coffee
+protect_existing_raw_good: true
 hash_seed: 913347232
 reset_data: false
 dealbreaker_productivity: -1.0
 dealbreaker_rules_csv: dealbreakers.csv
 calibration_config:
-  budget_seconds: 1200
-  pool_size: 19
+  budget_seconds: 600
+  pool_size: 17
   grid:
   - 2
   - 4
   - 7
   - 10
   - 13
+  - 15
   - 17
-  - 19
   alpha: 2.0
 baseline_parquet: ../../base_data/locations_with_raw_material.parquet
-openskill_window_size: 5
+openskill_window_size: 10
 location_features:
   location_id:
     used: false
