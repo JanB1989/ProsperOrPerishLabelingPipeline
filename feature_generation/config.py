@@ -267,8 +267,18 @@ def _parse_location_feature(
         cat_null = block.get("null_as")
         if val_block is not None and not isinstance(val_block, dict):
             raise TypeError(f"{path}: location_features[{column}].values must be a mapping or null")
-        raw_map = {str(k): str(v) for k, v in (val_block or {}).items()}
+        raw_map, inline_dealbreakers = _parse_categorical_values(
+            val_block or {},
+            path=path,
+            column=column,
+        )
         null_as = None if cat_null is None else str(cat_null)
+        if inline_dealbreakers and not used_raw:
+            raise ValueError(
+                f"{path}: location_features[{column}].values inline dealbreakers "
+                "require used: true so dealbreakers match post-transform feature values"
+            )
+        dealbreaker_tuple = (*dealbreaker_tuple, *inline_dealbreakers)
 
         if used_raw:
             if not raw_map:
@@ -383,6 +393,42 @@ def _validate_dealbreakers_in_allowed_values(
             f"{path}: location_features[{column}].dealbreaker_values must use "
             f"post-transform values from this feature; unknown: {missing}"
         )
+
+
+def _parse_categorical_values(
+    raw: dict[Any, Any],
+    *,
+    path: Path,
+    column: str,
+) -> tuple[dict[str, str], tuple[str, ...]]:
+    values: dict[str, str] = {}
+    dealbreakers: list[str] = []
+    for key, item in raw.items():
+        raw_key = str(key)
+        if isinstance(item, dict):
+            label_raw = item.get("label", item.get("display", item.get("value")))
+            if label_raw is None:
+                raise ValueError(
+                    f"{path}: location_features[{column}].values[{raw_key!r}] "
+                    "object must define label, display, or value"
+                )
+            label = str(label_raw)
+            if _as_bool(item.get("dealbreaker", False)):
+                dealbreakers.append(label)
+        else:
+            label = str(item)
+        values[raw_key] = label
+    return values, tuple(dealbreakers)
+
+
+def _as_bool(raw: Any) -> bool:
+    if isinstance(raw, bool):
+        return raw
+    if raw is None:
+        return False
+    if isinstance(raw, str):
+        return raw.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(raw)
 
 
 def _validate_kind_matches_dtype(p: Path, column: str, kind: Kind, dtype: pl.DataType) -> None:

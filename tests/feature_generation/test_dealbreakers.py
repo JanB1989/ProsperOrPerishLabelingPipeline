@@ -41,11 +41,9 @@ location_features:
     used: true
     kind: categorical
     label: Winter
-    dealbreaker_values:
-    - severe
     values:
       none: none
-      severe: severe
+      severe: {label: severe, dealbreaker: true}
 """.lstrip(),
         encoding="utf-8",
     )

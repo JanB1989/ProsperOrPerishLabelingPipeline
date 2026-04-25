@@ -146,15 +146,11 @@ location_features:
     used: true
     kind: categorical
     label: Worst possible winter magnitude that can happen in the location
-    dealbreaker_values:
-    - mild
-    - normal
-    - severe
     values:
-      mild: mild
+      mild: {label: mild, dealbreaker: true}
       none: none
-      normal: normal
-      severe: severe
+      normal: {label: normal, dealbreaker: true}
+      severe: {label: severe, dealbreaker: true}
 labeling_model_config:
   model_name: google/gemma-4-e4b
   model_url: http://127.0.0.1:1234
