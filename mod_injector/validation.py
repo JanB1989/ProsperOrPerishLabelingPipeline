@@ -43,21 +43,26 @@ def check_raw_material_coverage(
     raw_col: str = "raw_material",
     productivity_col: str = "productivity",
     mmr_col: str = "mmr",
+    dealbreaker_col: str | None = None,
     super_region_col: str = "super_region",
     strict: bool = True,
 ) -> CoverageReport:
     base_rm = baseline.filter(pl.col(raw_col).is_not_null())
     n_rm = int(base_rm.height)
     sc = scores.filter(pl.col(good_col) == trade_good)
-    sc_small = sc.select(
-        [c for c in (location_col, mmr_col, productivity_col) if c in sc.columns]
-    )
+    sc_cols = [c for c in (location_col, mmr_col, productivity_col) if c in sc.columns]
+    if dealbreaker_col is not None and dealbreaker_col in sc.columns:
+        sc_cols.append(dealbreaker_col)
+    sc_small = sc.select(sc_cols)
     merged = base_rm.join(sc_small, on=location_col, how="left")
-    missing_mmr = int(merged.filter(pl.col(mmr_col).is_null()).height)
     missing_prod = int(merged.filter(pl.col(productivity_col).is_null()).height)
+    mmr_missing_expr = pl.col(mmr_col).is_null()
+    if dealbreaker_col is not None and dealbreaker_col in merged.columns:
+        mmr_missing_expr = mmr_missing_expr & ~pl.col(dealbreaker_col).fill_null(False)
+    missing_mmr = int(merged.filter(mmr_missing_expr).height)
     by_sr = pl.DataFrame(schema={super_region_col: pl.String, "missing": pl.UInt32})
     if missing_prod > 0 or missing_mmr > 0:
-        bad = merged.filter(pl.col(mmr_col).is_null() | pl.col(productivity_col).is_null())
+        bad = merged.filter(mmr_missing_expr | pl.col(productivity_col).is_null())
         if super_region_col in bad.columns and bad.height > 0:
             by_sr = bad.group_by(super_region_col).len().rename({"len": "missing"})
     rep = CoverageReport(

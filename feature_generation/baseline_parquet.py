@@ -16,6 +16,8 @@ from .config import (
     load_feature_generator_config,
 )
 
+DEALBREAKER_COLUMN = "is_dealbreaker"
+
 
 def _apply_row_drops(df: pl.DataFrame, cfg: FeatureGeneratorConfig) -> pl.DataFrame:
     """Remove rows where any configured column value is in that column's drop list."""
@@ -92,16 +94,53 @@ def _transform_exprs(cfg: FeatureGeneratorConfig) -> list[pl.Expr]:
     return [_transform_expr(s) for s in cfg.used_specs]
 
 
+def _dealbreaker_mask_expr(cfg: FeatureGeneratorConfig) -> pl.Expr:
+    expr: pl.Expr | None = None
+    for spec in cfg.used_specs:
+        if not spec.dealbreaker_values:
+            continue
+        part = pl.col(spec.column).is_in(list(spec.dealbreaker_values))
+        expr = part if expr is None else (expr | part)
+    return expr if expr is not None else pl.lit(False)
+
+
+def _apply_transforms_hash_and_dealbreakers(
+    df: pl.DataFrame,
+    cfg: FeatureGeneratorConfig,
+    *,
+    hash_column: str,
+    exclude_dealbreakers: bool,
+    include_dealbreaker_column: bool,
+) -> pl.DataFrame:
+    subset = list(cfg.source_columns)
+    work = _apply_row_drops(df, cfg).with_columns(_transform_exprs(cfg))
+    internal_dealbreaker_col = "__pop_is_dealbreaker"
+    needs_dealbreaker = exclude_dealbreakers or include_dealbreaker_column
+    if needs_dealbreaker:
+        work = work.with_columns(_dealbreaker_mask_expr(cfg).alias(internal_dealbreaker_col))
+        if exclude_dealbreakers:
+            work = work.filter(~pl.col(internal_dealbreaker_col))
+    work = work.with_columns(pl.struct(subset).hash(seed=cfg.hash_seed).alias(hash_column))
+    if include_dealbreaker_column and internal_dealbreaker_col in work.columns:
+        work = work.rename({internal_dealbreaker_col: DEALBREAKER_COLUMN})
+    elif internal_dealbreaker_col in work.columns:
+        work = work.drop(internal_dealbreaker_col)
+    return work
+
+
 def add_feature_hash_to_locations(
     df: pl.DataFrame,
     config: Path | str | FeatureGeneratorConfig,
     *,
     hash_column: str = "feature_hash",
+    exclude_dealbreakers: bool = False,
+    include_dealbreaker_column: bool = False,
 ) -> pl.DataFrame:
     """Apply transforms and ``feature_hash`` like :func:`build_unique_feature_frame`.
 
     All columns are kept; used feature columns are overwritten with transformed values,
-    then ``hash_column`` is appended.
+    then ``hash_column`` is appended. Pass ``exclude_dealbreakers=True`` for labeler
+    pools that should skip combinations fixed by config.
     """
     cfg = config if isinstance(config, FeatureGeneratorConfig) else load_feature_generator_config(
         config
@@ -119,12 +158,13 @@ def add_feature_hash_to_locations(
     if drop_missing:
         raise ValueError(f"DataFrame missing columns for row drops: {drop_missing}")
 
-    subset = list(cfg.source_columns)
-    df_work = _apply_row_drops(df, cfg)
-    out = df_work.with_columns(_transform_exprs(cfg)).with_columns(
-        pl.struct(subset).hash(seed=cfg.hash_seed).alias(hash_column)
+    return _apply_transforms_hash_and_dealbreakers(
+        df,
+        cfg,
+        hash_column=hash_column,
+        exclude_dealbreakers=exclude_dealbreakers,
+        include_dealbreaker_column=include_dealbreaker_column,
     )
-    return out
 
 
 def build_unique_feature_frame(
@@ -132,6 +172,7 @@ def build_unique_feature_frame(
     config: Path | str | FeatureGeneratorConfig,
     *,
     hash_column: str = "feature_hash",
+    exclude_dealbreakers: bool = True,
 ) -> pl.DataFrame:
     """Select used columns from parquet, unique transformed rows, seeded hash, rename to labels.
 
@@ -159,10 +200,14 @@ def build_unique_feature_frame(
         raise ValueError(f"{pq}: missing columns for row drops: {drop_missing}")
 
     subset = list(cfg.source_columns)
-    df_d = _apply_row_drops(df, cfg)
-    base = df_d.select(subset)
-    out = base.with_columns(_transform_exprs(cfg)).unique().sort(subset)
-    out = out.with_columns(pl.struct(subset).hash(seed=cfg.hash_seed).alias(hash_column))
+    out = _apply_transforms_hash_and_dealbreakers(
+        df,
+        cfg,
+        hash_column=hash_column,
+        exclude_dealbreakers=exclude_dealbreakers,
+        include_dealbreaker_column=False,
+    ).select([*subset, hash_column])
+    out = out.unique().sort(subset)
     rename = dict(cfg.pairs)
     out = out.rename(rename)
     label_cols = list(cfg.feature_labels)

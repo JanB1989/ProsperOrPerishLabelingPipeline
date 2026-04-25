@@ -76,6 +76,7 @@ class LocationFeatureSpec:
     boolean: BooleanSpec | None
     numeric: NumericTransform | None
     drop_rows_where_value_in: tuple[Any, ...]
+    dealbreaker_values: tuple[Any, ...]
 
 
 @dataclass(frozen=True)
@@ -84,6 +85,7 @@ class FeatureGeneratorConfig:
 
     features: tuple[LocationFeatureSpec, ...]
     hash_seed: int
+    dealbreaker_productivity: float = -1.0
 
     @property
     def used_specs(self) -> tuple[LocationFeatureSpec, ...]:
@@ -148,6 +150,14 @@ def load_feature_generator_config(
     seed = raw.get("hash_seed", raw.get("hashSeed", DEFAULT_HASH_SEED))
     if not isinstance(seed, int):
         raise TypeError(f"hash_seed must be int, got {type(seed).__name__}")
+    dealbreaker_productivity = float(
+        raw.get(
+            "dealbreaker_productivity",
+            raw.get("dealbreakerProductivity", raw.get("dealbreaker_modifier_value", -1.0)),
+        )
+    )
+    if not math.isfinite(dealbreaker_productivity):
+        raise ValueError(f"{p}: dealbreaker_productivity must be finite")
 
     lf = raw.get("location_features") or raw.get("locationFeatures")
     if not isinstance(lf, dict) or not lf:
@@ -185,7 +195,11 @@ def load_feature_generator_config(
         spec = _parse_location_feature(col, block, schema_df[col], path=p)
         features.append(spec)
 
-    return FeatureGeneratorConfig(features=tuple(features), hash_seed=seed)
+    return FeatureGeneratorConfig(
+        features=tuple(features),
+        hash_seed=seed,
+        dealbreaker_productivity=dealbreaker_productivity,
+    )
 
 
 def _resolve_baseline_parquet(config_path: Path, raw: dict[str, Any]) -> Path:
@@ -231,6 +245,16 @@ def _parse_location_feature(
         raise TypeError(f"{path}: location_features[{column}].drop_rows_where_value_in must be a list")
     drop_tuple = tuple(drop_raw)
 
+    dealbreaker_raw = block.get("dealbreaker_values") or block.get("dealbreakerValues") or []
+    if not isinstance(dealbreaker_raw, list):
+        raise TypeError(f"{path}: location_features[{column}].dealbreaker_values must be a list")
+    if dealbreaker_raw and not used_raw:
+        raise ValueError(
+            f"{path}: location_features[{column}].dealbreaker_values requires used: true "
+            "so dealbreakers match post-transform feature values"
+        )
+    dealbreaker_tuple = tuple(dealbreaker_raw)
+
     dtype = series.dtype
     _validate_kind_matches_dtype(path, column, kind_t, dtype)
 
@@ -269,6 +293,13 @@ def _parse_location_feature(
                     f"{path}: location_features[{column}]: nulls present; set null_as or fill parquet"
                 )
         categorical = CategoricalSpec(values=raw_map, null_as=null_as)
+        if dealbreaker_tuple:
+            allowed = set(raw_map.values())
+            if null_as is not None:
+                allowed.add(null_as)
+            _validate_dealbreakers_in_allowed_values(
+                path, column, dealbreaker_tuple, allowed
+            )
 
     elif kind_t == "boolean":
         ta = block.get("true_as")
@@ -286,6 +317,13 @@ def _parse_location_feature(
                 )
         else:
             boolean = None
+        if dealbreaker_tuple and boolean is not None:
+            allowed = {boolean.true_as, boolean.false_as}
+            if boolean.null_as is not None:
+                allowed.add(boolean.null_as)
+            _validate_dealbreakers_in_allowed_values(
+                path, column, dealbreaker_tuple, allowed
+            )
 
     elif kind_t == "numeric":
         tf = block.get("transform")
@@ -295,6 +333,13 @@ def _parse_location_feature(
             numeric = _parse_numeric_transform(tf, path=path, column=column)
         elif isinstance(tf, dict):
             numeric = _parse_numeric_transform(tf, path=path, column=column)
+        if dealbreaker_tuple and isinstance(numeric, NumericBinSpec):
+            allowed = set(numeric.labels)
+            if numeric.null_as is not None:
+                allowed.add(numeric.null_as)
+            _validate_dealbreakers_in_allowed_values(
+                path, column, dealbreaker_tuple, allowed
+            )
 
     elif kind_t == "identifier":
         if block.get("values") or block.get("transform") or block.get("true_as"):
@@ -322,7 +367,22 @@ def _parse_location_feature(
         boolean=boolean,
         numeric=numeric,
         drop_rows_where_value_in=drop_tuple,
+        dealbreaker_values=dealbreaker_tuple,
     )
+
+
+def _validate_dealbreakers_in_allowed_values(
+    path: Path,
+    column: str,
+    dealbreaker_values: tuple[Any, ...],
+    allowed: set[str],
+) -> None:
+    missing = sorted({str(x) for x in dealbreaker_values} - allowed)
+    if missing:
+        raise ValueError(
+            f"{path}: location_features[{column}].dealbreaker_values must use "
+            f"post-transform values from this feature; unknown: {missing}"
+        )
 
 
 def _validate_kind_matches_dtype(p: Path, column: str, kind: Kind, dtype: pl.DataType) -> None:

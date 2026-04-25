@@ -234,7 +234,12 @@ def _load_df_and_maps(
     missing = [c for c in need_cols if c not in df0.columns]
     if missing:
         raise ValueError(f"{bp}: missing columns {missing}; have {df0.columns}")
-    df = add_feature_hash_to_locations(df0, config_yaml, hash_column="feature_hash")
+    df = add_feature_hash_to_locations(
+        df0,
+        config_yaml,
+        hash_column="feature_hash",
+        exclude_dealbreakers=True,
+    )
     fc = feature_canonical_maps_from_frame(df)
     all_tags = tuple(fc.canonical_tags)
     tmap = fc.canonical_tag_to_hash

@@ -7,14 +7,35 @@ from pathlib import Path
 import polars as pl
 from openskill.models import PlackettLuce
 
-from feature_generation.baseline_parquet import add_feature_hash_to_locations
-from feature_generation.config import load_feature_generator_config
+from feature_generation.baseline_parquet import (
+    DEALBREAKER_COLUMN,
+    add_feature_hash_to_locations,
+)
+from feature_generation.config import FeatureGeneratorConfig, load_feature_generator_config
 from goods_labeler.canonical_features import feature_canonical_maps_from_frame
 from goods_labeler.config import load_labeling_config
 from goods_labeler.openskill_rating import mmr_from_rating
 from goods_labeler.openskill_state import rebuild_ratings_from_runs
 
 from mod_injector.scaling import ScaleMode, apply_scale
+
+
+def apply_dealbreaker_productivity(
+    df: pl.DataFrame,
+    cfg: FeatureGeneratorConfig,
+    *,
+    productivity_col: str = "productivity",
+    dealbreaker_col: str = DEALBREAKER_COLUMN,
+) -> pl.DataFrame:
+    """Overwrite configured dealbreaker rows with the fixed per-good productivity."""
+    if dealbreaker_col not in df.columns or productivity_col not in df.columns:
+        return df
+    return df.with_columns(
+        pl.when(pl.col(dealbreaker_col))
+        .then(pl.lit(float(cfg.dealbreaker_productivity)))
+        .otherwise(pl.col(productivity_col))
+        .alias(productivity_col)
+    )
 
 
 def compute_mmr_table(
@@ -28,7 +49,12 @@ def compute_mmr_table(
     fgc = load_feature_generator_config(cfg_path)
     cols = ["location_tag", *fgc.source_columns]
     sub = base.select([c for c in cols if c in base.columns])
-    hashed = add_feature_hash_to_locations(sub, cfg_path, hash_column="feature_hash")
+    hashed = add_feature_hash_to_locations(
+        sub,
+        cfg_path,
+        hash_column="feature_hash",
+        exclude_dealbreakers=True,
+    )
     fc = feature_canonical_maps_from_frame(hashed)
     runs_path = lp.runs_parquet
     runs = pl.read_parquet(runs_path) if runs_path.is_file() else pl.DataFrame()
@@ -95,8 +121,18 @@ def broadcast_to_locations(
     cols = ["location_tag", *fgc.source_columns]
     extras = [c for c in extra_baseline_columns if c in baseline.columns and c not in cols]
     sub = baseline.select([c for c in cols + extras if c in baseline.columns])
-    hashed = add_feature_hash_to_locations(sub, cfg_path, hash_column="feature_hash")
-    keep = [c for c in ("feature_hash", "mmr", "mu", "sigma", "openskill_player") if c in mmr_table.columns]
+    hashed = add_feature_hash_to_locations(
+        sub,
+        fgc,
+        hash_column="feature_hash",
+        exclude_dealbreakers=False,
+        include_dealbreaker_column=True,
+    )
+    keep = [
+        c
+        for c in ("feature_hash", "mmr", "mu", "sigma", "openskill_player")
+        if c in mmr_table.columns
+    ]
     if not keep:
         return hashed.with_columns(
             pl.lit(None).cast(pl.Float64).alias("mmr"),
@@ -129,6 +165,10 @@ def scores_for_good(
         mmr_mean_center=mmr_mean_center,
         **(scale_args or {}),
     )
+    scaled = apply_dealbreaker_productivity(
+        scaled,
+        load_feature_generator_config(evaluator_yaml),
+    )
     out = scaled.with_columns(pl.lit(lp.trade_good).alias("good"))
     keep = [
         c
@@ -143,6 +183,7 @@ def scores_for_good(
             "mu",
             "sigma",
             "openskill_player",
+            DEALBREAKER_COLUMN,
         )
         if c in out.columns
     ]

@@ -1,6 +1,7 @@
 trade_good: coffee
 hash_seed: 913347232
 reset_data: false
+dealbreaker_productivity: -1.0
 calibration_config:
   budget_seconds: 1200
   pool_size: 19
@@ -145,6 +146,10 @@ location_features:
     used: true
     kind: categorical
     label: Worst possible winter magnitude that can happen in the location
+    dealbreaker_values:
+    - mild
+    - normal
+    - severe
     values:
       mild: mild
       none: none

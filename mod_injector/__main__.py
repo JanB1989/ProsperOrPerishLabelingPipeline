@@ -9,7 +9,13 @@ from typing import cast
 
 import polars as pl
 
-from mod_injector.broadcast import broadcast_to_locations, compute_mmr_table
+from feature_generation.baseline_parquet import DEALBREAKER_COLUMN
+from feature_generation.config import load_feature_generator_config
+from mod_injector.broadcast import (
+    apply_dealbreaker_productivity,
+    broadcast_to_locations,
+    compute_mmr_table,
+)
 from mod_injector.cli_feedback import banner, bullet, done_summary, kv, phase, subbanner
 from mod_injector.config import ModInjectorConfig, load_mod_injector_config
 from mod_injector.scaling import ScaleMode, apply_scale
@@ -52,6 +58,7 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
             raise FileNotFoundError(f"evaluator config not found: {g.evaluator_config}")
         mode, scale_args = _scale_for_good(cfg, g, cli_scale)
         mmr_mean_center = bool(cfg.defaults.get("mmr_mean_center", True))
+        fgc = load_feature_generator_config(g.evaluator_config)
         mmr_t = compute_mmr_table(g.evaluator_config, baseline=baseline)
         broad = broadcast_to_locations(baseline, g.evaluator_config, mmr_t)
         check_hash_broadcast_consistency(broad)
@@ -63,6 +70,7 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
             mmr_mean_center=mmr_mean_center,
             **scale_args,
         )
+        scaled = apply_dealbreaker_productivity(scaled, fgc)
         sc = scaled.with_columns(pl.lit(g.trade_good).alias("good"))
         keep = [
             c
@@ -74,11 +82,18 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
                 "super_region",
                 "feature_hash",
                 "mmr",
+                DEALBREAKER_COLUMN,
             )
             if c in sc.columns
         ]
         sc = sc.select(keep)
-        check_raw_material_coverage(sc, baseline, g.trade_good, strict=True)
+        check_raw_material_coverage(
+            sc,
+            baseline,
+            g.trade_good,
+            strict=True,
+            dealbreaker_col=DEALBREAKER_COLUMN,
+        )
         frames.append(sc)
     if not frames:
         print("ERROR: no goods selected or all disabled.", file=sys.stderr)
