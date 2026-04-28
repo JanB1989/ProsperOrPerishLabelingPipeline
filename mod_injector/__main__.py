@@ -187,6 +187,9 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
         cfg.mod_name,
         loc_to_goods,
         round_decimals=rd,
+        modifier_prefix=cfg.modifier_prefix,
+        generated_label=cfg.generated_label,
+        preserve_metadata=cfg.preserve_metadata,
     )
     done_summary(
         [

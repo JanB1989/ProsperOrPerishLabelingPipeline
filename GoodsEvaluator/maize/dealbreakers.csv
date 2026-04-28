@@ -1,0 +1,21 @@
+name,enabled,comment,topography,vegetation,climate,has_river,is_adjacent_to_lake,soil_quality,maximum_winter_magnitude
+topo_atoll,true,Atolls are too shallow saline and land-limited for meaningful pulse or bean fields.,atoll,,,,,,
+topo_mountain_wasteland,true,Mountain wastelands are too exposed barren or cold for legume cultivation.,mountain_wasteland,,,,,,
+topo_wetlands,true,Wetlands are too waterlogged for most edible pulse and bean crops without major drainage.,wetlands,,,,,,
+climate_arctic,true,Arctic climates lack the growing season and heat needed for legume crops.,,,arctic,,,,
+soil_permafrost,true,Permafrost prevents normal rooting for cultivated legumes.,,,,,,soil_permafrost,
+soil_barren,true,Barren soil has no viable cultivated base for legumes.,,,,,,soil_barren,
+soil_awful,true,Awful soil cannot support meaningful 1400-1600 pulse or bean cultivation.,,,,,,soil_awful,
+veg_jungle,true,Dense jungle is closed humid land outside normal field legume cultivation.,,jungle,,,,,
+veg_forest,true,Dense forest is closed land with too little open cultivated field space for abundant legumes.,,forest,,,,,
+veg_woods,true,Woods are too closed for the open field and garden conditions expected for legumes.,,woods,,,,,
+veg_desert,true,Desert vegetation lacks the field moisture and cover needed for legume cultivation.,,desert,,,,,
+arid_sparse_no_water,true,Arid sparse land without river or lake water lacks dependable moisture for legumes.,,sparse,arid,no,no,,
+arid_grasslands_no_water,true,Arid grassland without river or lake water lacks dependable moisture for legume fields.,,grasslands,arid,no,no,,
+arid_farmland_no_water,true,Arid farmland without river or lake water cannot reliably supply legume water needs.,,farmland,arid,no,no,,
+cold_arid_sparse_no_water,true,Cold-arid sparse land without river or lake water lacks moisture and growing-season security for legumes.,,sparse,cold_arid,no,no,,
+cold_arid_grasslands_no_water,true,Cold-arid grassland without river or lake water lacks dependable moisture and season length for legumes.,,grasslands,cold_arid,no,no,,
+cold_arid_farmland_no_water,true,Cold-arid farmland without river or lake water cannot reliably support pulse or bean crops.,,farmland,cold_arid,no,no,,
+sparse_verypoor_no_water,true,Sparse land with very poor soil and no river or lake water is too marginal for meaningful legumes.,,sparse,,no,no,soil_verypoor,
+severe_winter_sparse_no_water,true,Severe-winter sparse land without river or lake water lacks a reliable pulse or bean growing window.,,sparse,,no,no,,severe
+severe_winter_grasslands_no_water,true,Severe-winter grassland without river or lake water lacks reliable water and growing-season support for legumes.,,grasslands,,no,no,,severe

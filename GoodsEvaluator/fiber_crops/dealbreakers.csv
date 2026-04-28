@@ -1,0 +1,21 @@
+name,enabled,comment,topography,vegetation,climate,has_river,is_adjacent_to_lake,soil_quality,maximum_winter_magnitude
+topo_atoll,true,Atolls are too saline shallow and land-poor for meaningful non-cotton fiber crop production.,atoll,,,,,,
+topo_mountain_wasteland,true,Mountain wastelands are too cold exposed or barren for hemp flax jute sisal or similar fiber crops.,mountain_wasteland,,,,,,
+climate_arctic,true,Arctic climates lack the growing season needed for non-cotton fiber crops.,,,arctic,,,,
+climate_cold_arid,true,Cold-arid climates combine frost drought and short seasons outside the main hemp flax jute or sisal niches.,,,cold_arid,,,,
+soil_permafrost,true,Permafrost prevents normal rooting for fiber crops.,,,,,,soil_permafrost,
+soil_barren,true,Barren soil has no viable base for meaningful fiber crop fields.,,,,,,soil_barren,
+soil_awful,true,Awful soil cannot support meaningful 1400-1600 hemp flax jute sisal or similar fiber crops.,,,,,,soil_awful,
+arid_desert,true,Arid desert lacks the seasonal moisture or plant cover needed even for sisal-like fiber crops.,,desert,arid,,,,
+arid_forest,true,Arid forest is not a plausible hemp flax jute or sisal fiber-crop landscape.,,forest,arid,,,,
+arid_woods,true,Arid woods are not a plausible hemp flax jute or sisal fiber-crop landscape.,,woods,arid,,,,
+arid_jungle,true,Arid jungle is an incoherent or unsuitable combination for non-cotton fiber crops.,,jungle,arid,,,,
+arid_sparse_verypoor_no_water,true,Arid sparse land with very poor soil and no river or lake water is too dry and infertile even for coarse fiber crops.,,sparse,arid,no,no,soil_verypoor,
+wetlands_arid,true,Arid wetlands are too saline or unreliable for jute-like humid lowland fiber crops and too wet for sisal.,wetlands,,arid,,,,
+wetlands_cold_arid,true,Cold-arid wetlands combine waterlogging or salinity with frost and short growing seasons.,wetlands,,cold_arid,,,,
+wetlands_arctic,true,Arctic wetlands lack the warm growing season needed for fiber crops.,wetlands,,arctic,,,,
+severe_winter_desert,true,Severe-winter desert lacks the warm stable growing season needed for fiber crops.,,desert,,,,,severe
+severe_winter_sparse,true,Severe-winter sparse land lacks the warm stable growing season needed for fiber crops.,,sparse,,,,,severe
+severe_winter_forest,true,Severe-winter forest is a cold closed landscape outside normal hemp flax jute or sisal production.,,forest,,,,,severe
+severe_winter_woods,true,Severe-winter woods are a cold closed landscape outside normal hemp flax jute or sisal production.,,woods,,,,,severe
+severe_winter_jungle,true,Severe-winter jungle is an incoherent or unsuitable combination for fiber crop production.,,jungle,,,,,severe

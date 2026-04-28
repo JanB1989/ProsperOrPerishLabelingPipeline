@@ -1,0 +1,25 @@
+name,enabled,comment,topography,vegetation,climate,has_river,is_adjacent_to_lake,maximum_winter_magnitude
+topo_atoll,true,Atolls are too small exposed and warm for meaningful early-modern pelt trapping.,atoll,,,,,
+topo_mountain_wasteland,true,Mountain wastelands lack the forest wetland and access base needed for fur trapping.,mountain_wasteland,,,,,
+climate_arid,true,Arid climates do not support the core beaver sable marten fox pelt economy at meaningful scale.,,,arid,,,
+climate_tropical,true,Tropical climates are outside the cold-climate fur backbone; pelts are not the main product there.,,,tropical,,,
+no_winter_open_land,true,Open no-winter land lacks the cold-season pelt quality and furbearer habitat of the fur trade.,,grasslands,,,,none
+no_winter_desert,true,No-winter desert lacks the cold pelt quality and habitat needed for fur trade animals.,,desert,,,,none
+no_winter_sparse,true,No-winter sparse land lacks the cold pelt quality and habitat needed for fur trade animals.,,sparse,,,,none
+no_winter_farmland,true,No-winter farmland is not a meaningful fur-trapping landscape.,,farmland,,,,none
+no_winter_jungle,true,No-winter jungle is outside the cold pelt economy that drove early-modern fur trade systems.,,jungle,,,,none
+subtropical_open_land,true,Subtropical open land is outside the cold forest wetland fur backbone.,,grasslands,subtropical,,,
+subtropical_desert,true,Subtropical desert is outside the cold forest wetland fur backbone.,,desert,subtropical,,,
+subtropical_sparse,true,Subtropical sparse land is outside the cold forest wetland fur backbone.,,sparse,subtropical,,,
+subtropical_farmland,true,Subtropical farmland is outside the cold forest wetland fur backbone.,,farmland,subtropical,,,
+subtropical_jungle,true,Subtropical jungle is outside the cold forest wetland fur backbone.,,jungle,subtropical,,,
+mediterranean_open_land,true,Mediterranean open land is not a core early-modern fur-trapping landscape.,,grasslands,mediterranean,,,
+mediterranean_desert,true,Mediterranean desert is not a core early-modern fur-trapping landscape.,,desert,mediterranean,,,
+mediterranean_sparse,true,Mediterranean sparse land is not a core early-modern fur-trapping landscape.,,sparse,mediterranean,,,
+mediterranean_farmland,true,Mediterranean farmland is not a core early-modern fur-trapping landscape.,,farmland,mediterranean,,,
+mediterranean_jungle,true,Mediterranean jungle is not a core early-modern fur-trapping landscape.,,jungle,mediterranean,,,
+desert_no_water,true,Desert without river or lake water lacks beaver otter mink muskrat and forest-edge furbearer habitat.,,desert,,no,no,
+farmland_no_water,true,Farmland without river or lake water is not a meaningful fur-trapping landscape.,,farmland,,no,no,
+cold_arid_desert_no_water,true,Cold-arid desert without river or lake water lacks wetland and forest-edge furbearer habitat.,,desert,cold_arid,no,no,
+cold_arid_grasslands_no_water,true,Cold-arid grassland without river or lake water lacks the wetland and forest-edge habitat needed for core furbearers.,,grasslands,cold_arid,no,no,
+cold_arid_farmland_no_water,true,Cold-arid farmland without river or lake water is not a meaningful fur-trapping landscape.,,farmland,cold_arid,no,no,

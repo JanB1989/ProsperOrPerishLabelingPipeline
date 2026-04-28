@@ -1,0 +1,22 @@
+name,enabled,comment,topography,vegetation,climate,has_river,is_adjacent_to_lake,soil_quality,maximum_winter_magnitude
+topo_atoll,true,Atolls are too small isolated and resource-limited for meaningful elephant populations.,atoll,,,,,,
+topo_mountain_wasteland,true,Mountain wastelands lack the forage water and accessible habitat needed for elephants.,mountain_wasteland,,,,,,
+climate_arctic,true,Arctic climates are far outside elephant habitat and have no viable forage base.,,,arctic,,,,
+climate_cold_arid,true,Cold-arid climates are too cold dry and forage-poor for elephants.,,,cold_arid,,,,
+climate_continental,true,Continental climates have winters and seasonal cold outside elephant habitat.,,,continental,,,,
+climate_oceanic,true,Oceanic climates are too cool and outside historical elephant habitat.,,,oceanic,,,,
+climate_mediterranean,true,Mediterranean climates are too seasonal and cool-dry for meaningful elephant habitat.,,,mediterranean,,,,
+winter_mild,true,Any mapped winter indicates cold-season conditions outside normal elephant habitat.,,,,,,,mild
+winter_normal,true,Normal winter conditions exclude elephant habitat.,,,,,,,normal
+winter_severe,true,Severe winter conditions exclude elephant habitat.,,,,,,,severe
+soil_permafrost,true,Permafrost prevents the forage and habitat base elephants require.,,,,,,soil_permafrost,
+soil_barren,true,Barren soil lacks the vegetation base needed by elephants.,,,,,,soil_barren,
+soil_awful,true,Awful soil cannot support the abundant forage and habitat elephants require.,,,,,,soil_awful,
+veg_desert,true,Desert vegetation lacks the forage shade and water base needed for elephants.,,desert,,,,,
+veg_sparse,true,Sparse vegetation lacks enough forage and shade for meaningful elephant populations.,,sparse,,,,,
+veg_farmland,true,Farmland is cleared settled land and not a reliable source of capturable elephant populations.,,farmland,,,,,
+arid_forest_no_water,true,Arid forest without river or lake water lacks the dependable water elephants require.,,forest,arid,no,no,,
+arid_woods_no_water,true,Arid woods without river or lake water lack the dependable water elephants require.,,woods,arid,no,no,,
+arid_jungle_no_water,true,Arid jungle without river or lake water is an unsuitable or incoherent elephant habitat.,,jungle,arid,no,no,,
+arid_grasslands_no_water,true,Arid grassland without river or lake water lacks the dependable water elephants require.,,grasslands,arid,no,no,,
+arid_verypoor_no_water,true,Arid very poor soil without river or lake water lacks the forage and water base elephants require.,,,arid,no,no,soil_verypoor,

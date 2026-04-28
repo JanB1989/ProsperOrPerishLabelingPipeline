@@ -130,6 +130,30 @@ def test_load_mod_injector_config_goods_evaluator_root_override(tmp_path: Path) 
     assert cfg.goods[0].trade_good == "zeta"
 
 
+def test_load_mod_injector_config_preserve_metadata_flag(tmp_path: Path) -> None:
+    (tmp_path / "GoodsEvaluator" / "alpha").mkdir(parents=True)
+    (tmp_path / "GoodsEvaluator" / "alpha" / "config.yaml").write_text(
+        "trade_good: alpha\nbaseline_parquet: ../base.parquet\n",
+        encoding="utf-8",
+    )
+    cfg_path = tmp_path / "mod.yaml"
+    cfg_path.write_text(
+        textwrap.dedent(
+            """
+            mod_name: T
+            mod_output_dir: o
+            template_dir: t
+            baseline_parquet: b.parquet
+            defaults: {}
+            preserve_metadata: true
+            """
+        ).strip(),
+        encoding="utf-8",
+    )
+    cfg = load_mod_injector_config(cfg_path)
+    assert cfg.preserve_metadata is True
+
+
 def test_load_mod_injector_config_discover_empty_goods_evaluator_errors(tmp_path: Path) -> None:
     """``goods: []`` triggers discovery; an empty tree must error clearly."""
     cfg_path = tmp_path / "mod.yaml"

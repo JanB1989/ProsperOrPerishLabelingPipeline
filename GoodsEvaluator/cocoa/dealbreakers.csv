@@ -1,0 +1,23 @@
+name,enabled,comment,topography,vegetation,climate,has_river,is_adjacent_to_lake,soil_quality,maximum_winter_magnitude
+climate_arctic,true,Cacao trees cannot grow or produce in arctic climates.,,,arctic,,,,
+climate_arid,true,Arid climates lack the humid well-distributed rainfall cacao needs.,,,arid,,,,
+climate_cold_arid,true,Cold-arid climates are too cold and dry for cacao trees.,,,cold_arid,,,,
+climate_continental,true,Continental climates have winter cold and seasonality unsuitable for cacao trees.,,,continental,,,,
+climate_mediterranean,true,Mediterranean climates are too seasonal and dry for humid tropical cacao production.,,,mediterranean,,,,
+climate_oceanic,true,Oceanic climates are outside the warm humid tropical cacao niche.,,,oceanic,,,,
+climate_subtropical,true,Subtropical climates are too marginal for this strict humid tropical cacao-tree good.,,,subtropical,,,,
+winter_mild,true,Any mapped winter indicates cold-season risk outside cacao production.,,,,,,,mild
+winter_normal,true,Normal winter conditions exclude cacao trees.,,,,,,,normal
+winter_severe,true,Severe winter conditions exclude cacao trees.,,,,,,,severe
+topo_atoll,true,Atolls are too shallow saline and soil-limited for meaningful cacao plantations.,atoll,,,,,,
+topo_mountain_wasteland,true,Mountain wastelands are too exposed barren or cold for cacao trees.,mountain_wasteland,,,,,,
+topo_wetlands,true,Wetlands are too waterlogged for cacao roots and plantation management.,wetlands,,,,,,
+veg_desert,true,Desert vegetation lacks the humid shaded tree-crop conditions needed for cacao.,,desert,,,,,
+veg_sparse,true,Sparse vegetation indicates insufficient moisture or shade conditions for cacao trees.,,sparse,,,,,
+veg_grasslands,true,Grasslands lack the humid forest or agroforestry tree-crop setting suited to cacao.,,grasslands,,,,,
+veg_woods,true,Woods are too marginal or seasonal compared with humid tropical forest or plantation conditions for cacao.,,woods,,,,,
+soil_permafrost,true,Permafrost prevents cacao-tree rooting and survival.,,,,,,soil_permafrost,
+soil_barren,true,Barren soil lacks the fertile humid tropical soil base needed for cacao.,,,,,,soil_barren,
+soil_awful,true,Awful soil cannot support meaningful cacao-tree cultivation.,,,,,,soil_awful,
+soil_verypoor,true,Very poor soil is below the deep fertile well-drained soil base expected for cacao.,,,,,,soil_verypoor,
+soil_poor,true,Poor soil is too marginal for this narrow high-value cacao-tree good.,,,,,,soil_poor,

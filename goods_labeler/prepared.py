@@ -57,11 +57,12 @@ def _fingerprint_messages(messages: list[dict[str, str]]) -> str:
     return hashlib.sha256(s.encode("utf-8")).hexdigest()
 
 
-def _load_baseline_for_prompt(
+def load_labeling_pool(
     config_yaml: Path,
     fcfg: FeatureGeneratorConfig,
     paths: LabelingPaths,
 ) -> tuple[pl.DataFrame, FeatureCanonicalMaps, list[str], dict[str, int]]:
+    """Load the exact eligible feature-hash pool used by production labeling."""
     bp = paths.baseline_parquet
     if not bp.is_file():
         raise FileNotFoundError(f"baseline_parquet not found: {bp}")
@@ -89,6 +90,14 @@ def _load_baseline_for_prompt(
     all_tags = list(fc.canonical_tags)
     tmap = fc.canonical_tag_to_hash
     return df, fc, all_tags, tmap
+
+
+def _load_baseline_for_prompt(
+    config_yaml: Path,
+    fcfg: FeatureGeneratorConfig,
+    paths: LabelingPaths,
+) -> tuple[pl.DataFrame, FeatureCanonicalMaps, list[str], dict[str, int]]:
+    return load_labeling_pool(config_yaml, fcfg, paths)
 
 
 def build_static_ranking_request(

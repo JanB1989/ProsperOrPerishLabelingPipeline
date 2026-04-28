@@ -1,0 +1,18 @@
+name,enabled,comment,topography,vegetation,climate,has_river,is_adjacent_to_lake,soil_quality,maximum_winter_magnitude
+topo_mountain_wasteland,true,Mountain wastelands are too cold exposed or barren for meaningful premodern tree-fruit production.,mountain_wasteland,,,,,,
+climate_arctic,true,Arctic climates lack the growing season needed for orchard or tree-fruit production.,,,arctic,,,,
+soil_permafrost,true,Permafrost prevents normal fruit-tree rooting and long-lived orchard establishment.,,,,,,soil_permafrost,
+soil_barren,true,Barren soil has no viable base for meaningful tree-fruit production.,,,,,,soil_barren,
+soil_awful,true,Awful soil cannot support meaningful 1400-1600 orchard or tree-fruit production.,,,,,,soil_awful,
+soil_verypoor,true,Very poor soil cannot support meaningful 1400-1600 orchard or tree-fruit production except protected known fruit sites.,,,,,,soil_verypoor,
+topo_wetlands,true,Persistent wetlands are too waterlogged for reliable premodern orchard roots without major drainage works.,wetlands,,,,,,
+cold_arid_desert_no_water,true,Cold-arid desert without river or lake water lacks moisture and warmth for meaningful fruit production.,,desert,cold_arid,no,no,,
+arid_desert_no_water,true,Arid desert without river or lake water lacks the oasis conditions needed for fruit trees.,,desert,arid,no,no,,
+arid_sparse_poor_no_water,true,Arid sparse land with poor soil and no river or lake water is too dry and infertile for meaningful fruit trees.,,sparse,arid,no,no,soil_poor,
+cold_arid_sparse_poor_no_water,true,Cold-arid sparse land with poor soil and no river or lake water is not viable fruit-tree land.,,sparse,cold_arid,no,no,soil_poor,
+arid_grasslands_poor_no_water,true,Arid grassland with poor soil and no river or lake water lacks dependable water and fertility for fruit trees.,,grasslands,arid,no,no,soil_poor,
+cold_arid_grasslands_poor_no_water,true,Cold-arid grassland with poor soil and no river or lake water lacks dependable water warmth and fertility for fruit trees.,,grasslands,cold_arid,no,no,soil_poor,
+arid_farmland_poor_no_water,true,Arid farmland with poor soil and no river or lake water lacks the irrigation base needed for orchards.,,farmland,arid,no,no,soil_poor,
+cold_arid_farmland_poor_no_water,true,Cold-arid farmland with poor soil and no river or lake water lacks the irrigation and warmth needed for orchards.,,farmland,cold_arid,no,no,soil_poor,
+severe_winter_desert_no_water,true,Severe-winter desert without river or lake water lacks both moisture and a reliable orchard growing environment.,,desert,,no,no,,severe
+severe_winter_sparse_poor_no_water,true,Severe-winter sparse land with poor soil and no river or lake water is not viable tree-fruit land.,,sparse,,no,no,soil_poor,severe

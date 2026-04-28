@@ -1,0 +1,17 @@
+name,enabled,comment,topography,vegetation,climate,has_river,is_adjacent_to_lake,maximum_winter_magnitude
+topo_mountain_wasteland,true,Mountain wastelands lack reliable flowering forage nesting sites and human access for meaningful beeswax or honey production.,mountain_wasteland,,,,,
+topo_atoll,true,Atolls are too small exposed and water-limited for meaningful 1400-1600 beeswax or honey production.,atoll,,,,,
+climate_arctic,true,Arctic climates lack the flowering season warmth and overwintering conditions needed for honey bees.,,,arctic,,,
+arid_desert_no_water,true,Arid desert without river or lake water lacks the flowering forage and water needed by bees.,,desert,arid,no,no,
+cold_arid_desert_no_water,true,Cold-arid desert without river or lake water lacks warmth flowering forage and water for bees.,,desert,cold_arid,no,no,
+arid_sparse_no_water,true,Arid sparse land without river or lake water lacks enough nectar pollen and water for meaningful apiaries.,,sparse,arid,no,no,
+cold_arid_sparse_no_water,true,Cold-arid sparse land without river or lake water lacks enough warmth nectar pollen and water for apiaries.,,sparse,cold_arid,no,no,
+arid_grasslands_no_water,true,Arid grassland without river or lake water has unreliable flowering forage and water for bees.,,grasslands,arid,no,no,
+cold_arid_grasslands_no_water,true,Cold-arid grassland without river or lake water has unreliable forage water and overwintering conditions for bees.,,grasslands,cold_arid,no,no,
+arid_farmland_no_water,true,Arid farmland without river or lake water lacks the irrigation base needed for flowering crops and bee water.,,farmland,arid,no,no,
+cold_arid_farmland_no_water,true,Cold-arid farmland without river or lake water lacks flowering crop reliability and bee water.,,farmland,cold_arid,no,no,
+cold_arid_mountains_desert,true,Cold-arid desert mountains are too dry exposed and flower-poor for meaningful beeswax or honey.,mountains,desert,cold_arid,,,
+cold_arid_mountains_sparse,true,Cold-arid sparse mountains are too dry exposed and flower-poor for meaningful beeswax or honey.,mountains,sparse,cold_arid,,,
+cold_arid_wetlands,true,Cold-arid wetlands are poor bee country: little warmth and unreliable flowering forage.,wetlands,,cold_arid,,,
+severe_winter_desert_no_water,true,Severe-winter desert without river or lake water lacks forage water and overwintering reserves for bees.,,desert,,no,no,severe
+severe_winter_sparse_no_water,true,Severe-winter sparse land without river or lake water lacks forage water and overwintering reserves for bees.,,sparse,,no,no,severe

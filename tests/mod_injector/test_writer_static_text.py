@@ -1,4 +1,6 @@
-﻿from __future__ import annotations
+from __future__ import annotations
+
+from pathlib import Path
 
 from mod_injector import writer as writer_mod
 
@@ -17,3 +19,29 @@ def test_gen_on_action_contains_location_blocks() -> None:
     text = writer_mod._gen_on_action(loc_to_goods)
     assert "location:alpha" in text
     assert "ppf_loc_alpha" in text
+
+
+def test_write_mod_can_preserve_existing_metadata(tmp_path: Path) -> None:
+    template = tmp_path / "template"
+    (template / ".metadata").mkdir(parents=True)
+    (template / ".metadata" / "metadata.json").write_text('{"name":"Template"}', encoding="utf-8")
+    (template / ".metadata" / "thumbnail.png").write_bytes(b"template-png")
+    loc = template / "main_menu" / "localization" / "english"
+    loc.mkdir(parents=True)
+    (loc / "pp_local_output_modifier_map_modes_l_english.yml").write_text("l_english:\n", encoding="utf-8")
+
+    mod_path = tmp_path / "out" / "Foundations"
+    (mod_path / ".metadata").mkdir(parents=True)
+    (mod_path / ".metadata" / "metadata.json").write_text('{"name":"Foundations"}', encoding="utf-8")
+    (mod_path / ".metadata" / "thumbnail.png").write_bytes(b"foundations-png")
+
+    writer_mod.write_mod(
+        tmp_path / "out",
+        template,
+        "Foundations",
+        {"alpha": [("fish", 0.1)]},
+        preserve_metadata=True,
+    )
+
+    assert (mod_path / ".metadata" / "metadata.json").read_text(encoding="utf-8") == '{"name":"Foundations"}'
+    assert (mod_path / ".metadata" / "thumbnail.png").read_bytes() == b"foundations-png"

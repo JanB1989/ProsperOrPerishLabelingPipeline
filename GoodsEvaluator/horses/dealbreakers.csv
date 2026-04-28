@@ -1,0 +1,24 @@
+name,enabled,comment,topography,vegetation,climate,has_river,is_adjacent_to_lake,soil_quality,maximum_winter_magnitude
+topo_atoll,true,Atolls are too land-poor water-limited and pasture-poor for meaningful horse production.,atoll,,,,,,
+topo_mountain_wasteland,true,Mountain wastelands are too exposed barren or inaccessible for 1400-1600 horse breeding or herding.,mountain_wasteland,,,,,,
+topo_wetlands,true,Wetlands are too waterlogged and hoof-damaging for reliable horse pasture or breeding.,wetlands,,,,,,
+climate_arctic,true,Arctic climates lack reliable pasture and fodder production for meaningful horse herds.,,,arctic,,,,
+soil_permafrost,true,Permafrost prevents normal pasture rooting and fodder production for horses.,,,,,,soil_permafrost,
+soil_barren,true,Barren soil has no viable pasture or hay base for horses.,,,,,,soil_barren,
+soil_awful,true,Awful soil cannot support meaningful 1400-1600 pasture or hay production for horses.,,,,,,soil_awful,
+vegetation_jungle,true,Dense jungle is humid disease-prone closed country with poor open pasture for horses.,,jungle,,,,,
+vegetation_desert,true,Desert vegetation lacks the forage base needed for meaningful horse production.,,desert,,,,,
+vegetation_forest,true,Dense forest is closed country with too little open grazing for abundant horse production.,,forest,,,,,
+arid_sparse_no_water,true,Arid sparse land without river or lake water lacks dependable forage and watering points for horses.,,sparse,arid,no,no,,
+arid_grasslands_no_water,true,Arid grassland without river or lake water lacks dependable watering points for horse herds.,,grasslands,arid,no,no,,
+arid_farmland_no_water,true,Arid farmland without river or lake water cannot reliably support horse feed and water needs.,,farmland,arid,no,no,,
+cold_arid_sparse_no_water,true,Cold-arid sparse land without river or lake water lacks winter feed and watering security for horses.,,sparse,cold_arid,no,no,,
+cold_arid_grasslands_no_water,true,Cold-arid grassland without river or lake water lacks dependable watering points and winter feed security for horses.,,grasslands,cold_arid,no,no,,
+cold_arid_farmland_no_water,true,Cold-arid farmland without river or lake water cannot reliably support horse feed water and winter fodder.,,farmland,cold_arid,no,no,,
+arid_woods,true,Arid woods are not a plausible open pasture landscape for meaningful horse production.,,woods,arid,,,,
+cold_arid_woods,true,Cold-arid woods combine closed cover drought and winter stress outside normal horse-producing country.,,woods,cold_arid,,,,
+tropical_woods,true,Tropical woods are humid closed country with disease pressure and limited open pasture for horses.,,woods,tropical,,,,
+sparse_verypoor_no_water,true,Sparse land with very poor soil and no river or lake water lacks the forage and water base for horses.,,sparse,,no,no,soil_verypoor,
+severe_winter_sparse_no_water,true,Severe-winter sparse land without river or lake water lacks winter forage and watering security for horses.,,sparse,,no,no,,severe
+severe_winter_grasslands_no_water,true,Severe-winter grassland without river or lake water lacks reliable winter watering and fodder support for horses.,,grasslands,,no,no,,severe
+severe_winter_woods,true,Severe-winter woods are closed cold country with weak open pasture conditions for horse production.,,woods,,,,,severe

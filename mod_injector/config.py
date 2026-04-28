@@ -26,6 +26,9 @@ class ModInjectorConfig:
     template_dir: Path
     baseline_parquet: Path | None
     defaults: dict[str, Any]
+    modifier_prefix: str
+    generated_label: str
+    preserve_metadata: bool
     goods: tuple[GoodSpec, ...]
 
 
@@ -98,6 +101,17 @@ def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
     bq = raw.get("baseline_parquet") or raw.get("baselineParquet")
     baseline = _resolve(str(bq), base) if bq and str(bq).strip() else None
     defaults = raw.get("defaults") if isinstance(raw.get("defaults"), dict) else {}
+    modifier_prefix = str(raw.get("modifier_prefix", raw.get("modifierPrefix", "ppf"))).strip() or "ppf"
+    generated_label = (
+        str(raw.get("generated_label", raw.get("generatedLabel", "Prosper or Perish Farming"))).strip()
+        or "Prosper or Perish Farming"
+    )
+    preserve_metadata_raw = raw.get("preserve_metadata", raw.get("preserveMetadata", False))
+    preserve_metadata = (
+        preserve_metadata_raw.strip().lower() in {"1", "true", "yes", "on"}
+        if isinstance(preserve_metadata_raw, str)
+        else bool(preserve_metadata_raw)
+    )
     goods_raw = raw.get("goods")
     goods: list[GoodSpec]
     if goods_raw is None or goods_raw == []:
@@ -140,5 +154,8 @@ def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
         template_dir=tmpl,
         baseline_parquet=baseline,
         defaults=dict(defaults),
+        modifier_prefix=modifier_prefix,
+        generated_label=generated_label,
+        preserve_metadata=preserve_metadata,
         goods=tuple(goods),
     )

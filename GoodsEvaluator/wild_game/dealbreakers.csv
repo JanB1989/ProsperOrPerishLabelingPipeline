@@ -1,0 +1,10 @@
+name,enabled,comment,topography,vegetation,climate,has_river,is_adjacent_to_lake,maximum_winter_magnitude
+topo_atoll,true,Atolls are too small and resource-poor for meaningful wild game populations.,atoll,,,,,
+topo_mountain_wasteland,true,Mountain wastelands lack dependable forage cover and access for meaningful hunted game.,mountain_wasteland,,,,,
+arid_desert_no_water,true,Arid desert without river or lake water lacks the watering points needed for substantial game animals.,,desert,arid,no,no,
+cold_arid_desert_no_water,true,Cold-arid desert without river or lake water lacks both water and forage for substantial game animals.,,desert,cold_arid,no,no,
+arid_sparse_no_water,true,Arid sparse land without river or lake water lacks enough water and forage for substantial game populations.,,sparse,arid,no,no,
+cold_arid_sparse_no_water,true,Cold-arid sparse land without river or lake water lacks enough water forage and seasonal security for substantial game.,,sparse,cold_arid,no,no,
+arid_farmland_no_water,true,Arid farmland without river or lake water is too dry and human-shaped for reliable wild game surplus.,,farmland,arid,no,no,
+cold_arid_farmland_no_water,true,Cold-arid farmland without river or lake water is too dry and human-shaped for reliable wild game surplus.,,farmland,cold_arid,no,no,
+severe_winter_desert_no_water,true,Severe-winter desert without river or lake water lacks winter forage and water for hunted game.,,desert,,no,no,severe
