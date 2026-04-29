@@ -1,0 +1,27 @@
+name,enabled,comment,is_coastal,topography,vegetation,climate,has_river,is_adjacent_to_lake,soil_quality,maximum_winter_magnitude
+topo_atoll,true,Atolls are too small and do not support major elephant hippo or Arctic marine ivory sources.,,atoll,,,,,,
+topo_mountain_wasteland,true,Mountain wastelands lack the accessible large-animal habitat needed for ivory supply.,,mountain_wasteland,,,,,,
+soil_barren,true,Barren soils lack the land habitat base for elephants or hippos and do not indicate marine ivory by themselves.,,,,,,,soil_barren,
+veg_desert,true,Desert vegetation lacks the forage and freshwater base for elephant or hippo ivory sources.,,,desert,,,,,
+veg_farmland,true,Farmland is cleared settled land and not a reliable source of wild ivory animals.,,,farmland,,,,,
+climate_cold_arid,true,Cold-arid inland-style climates lack elephant hippo and Arctic marine ivory habitat signals.,,,,cold_arid,,,,
+climate_continental,true,Continental climates are outside elephant hippo walrus narwhal and sperm-whale ivory sources.,,,,continental,,,,
+climate_mediterranean,true,Mediterranean climates are outside meaningful ivory-source habitat.,,,,mediterranean,,,,
+oceanic_inland,true,Inland oceanic climates lack the large ivory-animal habitat signal.,no,,,oceanic,,,,
+arctic_inland,true,Arctic ivory sources are marine coastal walrus or narwhal systems not inland tundra.,no,,,arctic,,,,
+permafrost_inland,true,Permafrost only remains plausible for ivory where it is coastal Arctic marine habitat.,no,,,,,,soil_permafrost,
+soil_awful_inland,true,Awful soil is only plausible for ivory where coastal marine sources override land habitat limits.,no,,,,,,soil_awful,
+winter_mild_inland,true,Wintered inland locations are outside elephant and hippo ivory habitat and lack marine ivory access.,no,,,,,,,mild
+winter_normal_inland,true,Normal winter inland locations are outside elephant and hippo ivory habitat and lack marine ivory access.,no,,,,,,,normal
+winter_severe_inland,true,Severe winter inland locations are only plausible for ivory with Arctic marine coast access.,no,,,,,,,severe
+arctic_forest,true,Arctic forest is not a good proxy for walrus or narwhal coastal haulout or marine hunting grounds.,,,forest,arctic,,,,
+arctic_woods,true,Arctic woods are not a good proxy for walrus or narwhal coastal haulout or marine hunting grounds.,,,woods,arctic,,,,
+arctic_jungle,true,Arctic jungle is an incoherent ivory-source habitat.,,,jungle,arctic,,,,
+arctic_farmland,true,Arctic farmland is not a meaningful ivory-source habitat.,,,farmland,arctic,,,,
+sparse_no_water_inland,true,Sparse inland habitat without river lake or coast lacks elephant hippo or marine ivory signals.,no,,sparse,,no,no,,
+grasslands_no_water_inland,true,Inland grassland without river lake or coast lacks dependable elephant or hippo water access.,no,,grasslands,,no,no,,
+arid_forest_no_water_inland,true,Arid inland forest without mapped water lacks dependable water for elephant ivory sources.,no,,forest,arid,no,no,,
+arid_woods_no_water_inland,true,Arid inland woods without mapped water lack dependable water for elephant ivory sources.,no,,woods,arid,no,no,,
+arid_jungle,true,Arid jungle is an unsuitable or incoherent ivory-source habitat.,,,jungle,arid,,,,
+wetlands_arctic_inland,true,Inland Arctic wetlands are not walrus or narwhal habitat and have no elephant or hippo source.,no,wetlands,,arctic,,,,
+wetlands_cold_arid,true,Cold-arid wetlands are outside the main ivory-source animals.,,wetlands,,cold_arid,,,,

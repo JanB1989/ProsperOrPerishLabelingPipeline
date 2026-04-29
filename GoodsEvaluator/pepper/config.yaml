@@ -1,0 +1,210 @@
+trade_good: pepper
+protect_existing_raw_good: true
+hash_seed: 913347232
+reset_data: false
+dealbreaker_productivity: -1.0
+dealbreaker_rules_csv: dealbreakers.csv
+calibration_config:
+  budget_seconds: 900
+  pool_size: 17
+  grid:
+  - 2
+  - 4
+  - 7
+  - 10
+  - 13
+  - 15
+  - 17
+  alpha: 2.0
+baseline_parquet: ../../base_data/locations_with_raw_material.parquet
+openskill_window_size: 10
+location_features:
+  location_id:
+    used: false
+    kind: identifier
+  location_tag:
+    used: false
+    kind: identifier
+  province:
+    used: false
+    kind: categorical
+  area:
+    used: false
+    kind: categorical
+  region:
+    used: false
+    kind: categorical
+  macro_region:
+    used: false
+    kind: categorical
+  super_region:
+    used: false
+    kind: categorical
+  named_location_hex:
+    used: false
+    kind: identifier
+  is_coastal:
+    used: false
+    kind: boolean
+    label: Location has Maritime Coastline
+    true_as: 'yes'
+    false_as: 'no'
+  topography:
+    used: true
+    kind: categorical
+    label: Predominant Location Topography
+    values:
+      atoll:
+        label: atoll
+      flatland:
+        label: flatland
+      hills:
+        label: hills
+      mountain_wasteland:
+        label: mountain wasteland
+      mountains:
+        label: mountains
+      plateau:
+        label: plateau
+      wetlands:
+        label: wetlands
+  vegetation:
+    used: true
+    kind: categorical
+    label: Predominant Location Vegetation
+    values:
+      desert:
+        label: desert
+      farmland:
+        label: farmland
+      forest:
+        label: forest
+      grasslands:
+        label: grasslands
+      jungle:
+        label: jungle
+      sparse:
+        label: sparse
+      woods:
+        label: woods
+  climate:
+    used: true
+    kind: categorical
+    label: Predominant Location Climate
+    values:
+      arctic:
+        label: arctic
+      arid:
+        label: arid
+      cold_arid:
+        label: cold arid
+      continental:
+        label: continental
+      mediterranean:
+        label: mediterranean
+      oceanic:
+        label: oceanic
+      subtropical:
+        label: subtropical
+      tropical:
+        label: tropical
+  religion:
+    used: false
+    kind: categorical
+  culture:
+    used: false
+    kind: categorical
+  raw_material:
+    used: false
+    kind: categorical
+  natural_harbor_suitability:
+    used: false
+    kind: numeric
+    label: Maritime Coastline natural harbor suitability (0.00 not accessible to 1.00
+      perfectly accessible)
+    transform:
+      type: bucket
+      step: 0.25
+      min: 0.0
+      max: 1.0
+      null_as: 0.0
+      method: round
+  modifier:
+    used: false
+    kind: categorical
+  climate_winter:
+    used: false
+    kind: categorical
+  has_winter:
+    used: false
+    kind: boolean
+  has_river:
+    used: true
+    kind: boolean
+    label: Location has river water access
+    true_as:
+      label: 'yes'
+    false_as:
+      label: 'no'
+  is_adjacent_to_lake:
+    used: true
+    kind: boolean
+    label: Location has freshwater lake access
+    true_as:
+      label: 'yes'
+    false_as:
+      label: 'no'
+  location_size:
+    used: false
+    kind: numeric
+  soil_quality:
+    used: true
+    kind: categorical
+    label: The predominant quality of the soil in the location
+    values:
+      soil_average:
+        label: soil average
+      soil_awful:
+        label: soil awful
+      soil_barren:
+        label: soil barren
+      soil_excellent:
+        label: soil excellent
+      soil_good:
+        label: soil good
+      soil_permafrost:
+        label: soil permafrost
+      soil_poor:
+        label: soil poor
+      soil_verypoor:
+        label: soil very poor
+  maximum_winter_magnitude:
+    used: true
+    kind: categorical
+    label: Worst possible winter magnitude that can happen in the location
+    values:
+      mild:
+        label: mild
+      none:
+        label: none
+      normal:
+        label: normal
+      severe:
+        label: severe
+labeling_model_config:
+  model_name: google/gemma-4-e4b
+  model_url: http://127.0.0.1:1234
+  api_key: lm-studio
+  canditates_per_prompt: 15
+  candidates_per_prompt_min: 2
+  candidates_per_prompt_max: 19
+  adaptive_history_rounds: 30
+  temperature: 1.0
+  max_tokens: 65536
+  thinking_mode: true
+  separator: "\n"
+  llm_attempts: 10
+  llm_retry_backoff: 1.0
+testing_config:
+  identical_prompt_repeats: 0
+  fixed_prompt_seed: 42

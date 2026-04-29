@@ -1,0 +1,21 @@
+name,enabled,comment,topography,vegetation,climate,has_river,is_adjacent_to_lake,soil_quality,maximum_winter_magnitude
+topo_atoll,true,Atolls are too saline shallow and land-limited for meaningful pepper spice production.,atoll,,,,,,
+topo_mountain_wasteland,true,Mountain wastelands are too cold exposed or barren for pepper plants.,mountain_wasteland,,,,,,
+topo_wetlands,true,Wetlands are too waterlogged for pepper vines or pepper-like spice shrubs.,wetlands,,,,,,
+climate_arctic,true,Arctic climates are far too cold for pepper spice plants.,,,arctic,,,,
+climate_cold_arid,true,Cold-arid climates are too cold and dry for pepper spice production.,,,cold_arid,,,,
+climate_arid,true,Arid climates are too dry for black pepper and most pepper-like spices.,,,arid,,,,
+climate_oceanic,true,Oceanic climates are too cool and cloudy for meaningful pepper production.,,,oceanic,,,,
+climate_mediterranean,true,Mediterranean climates are too seasonally dry and cool for pepper spice production.,,,mediterranean,,,,
+winter_mild,true,Mild winter indicates cold-season limits outside normal pepper ecology.,,,,,,,mild
+winter_severe,true,Severe winter excludes pepper spice production.,,,,,,,severe
+soil_permafrost,true,Permafrost prevents pepper plant rooting and survival.,,,,,,soil_permafrost,
+soil_barren,true,Barren soil lacks the fertile living base needed for pepper plants.,,,,,,soil_barren,
+soil_awful,true,Awful soil is too degraded for meaningful pepper production.,,,,,,soil_awful,
+soil_verypoor,true,Very poor soil is too marginal for pepper vines and pepper-like spice shrubs.,,,,,,soil_verypoor,
+veg_desert,true,Desert vegetation lacks the shade moisture and support ecology needed for pepper.,,desert,,,,,
+veg_sparse,true,Sparse vegetation lacks the humid shade or cultivated support needed for pepper.,,sparse,,,,,
+continental_grasslands,true,Continental grassland is outside black pepper ecology and lacks the woody shrub signal for pepper analogues.,,grasslands,continental,,,,
+continental_forest_verypoor,true,Continental forest with very poor soil is too marginal for Sichuan-pepper-like production.,,forest,continental,,,soil_verypoor,
+continental_woods_verypoor,true,Continental woods with very poor soil is too marginal for Sichuan-pepper-like production.,,woods,continental,,,soil_verypoor,
+grasslands_no_water_verypoor,true,Very poor grassland without river or lake water is too marginal for pepper-like spice production.,,grasslands,,no,no,soil_verypoor,

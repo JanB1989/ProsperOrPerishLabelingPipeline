@@ -1,0 +1,21 @@
+name,enabled,comment,topography,vegetation,climate,has_river,is_adjacent_to_lake,soil_quality,maximum_winter_magnitude
+topo_atoll,true,Atolls lack the woody resin tree habitat needed for meaningful incense production.,atoll,,,,,,
+topo_mountain_wasteland,true,Mountain wastelands lack accessible incense tree or shrub habitat.,mountain_wasteland,,,,,,
+climate_arctic,true,Arctic climates cannot support incense resin or aromatic wood sources.,,,arctic,,,,
+climate_cold_arid,true,Cold-arid climates are too cold and sparse for the main incense-source trees.,,,cold_arid,,,,
+climate_continental,true,Continental climates have winters outside the main frankincense myrrh agarwood and sandalwood ecologies.,,,continental,,,,
+climate_oceanic,true,Oceanic climates are too cool for the main incense-source trees.,,,oceanic,,,,
+climate_mediterranean,true,Mediterranean climates are outside the core incense-route resin and aromatic wood ecologies.,,,mediterranean,,,,
+winter_mild,true,Any mapped winter indicates cold-season limits outside normal incense tree habitat.,,,,,,,mild
+winter_normal,true,Normal winter conditions exclude incense tree habitat.,,,,,,,normal
+winter_severe,true,Severe winter conditions exclude incense tree habitat.,,,,,,,severe
+soil_permafrost,true,Permafrost prevents incense-source tree and shrub growth.,,,,,,soil_permafrost,
+soil_barren,true,Barren soil lacks the woody vegetation base needed for incense production.,,,,,,soil_barren,
+veg_farmland,true,Farmland is cleared crop land and not a reliable source of wild incense resins or aromatic woods.,,farmland,,,,,
+veg_grasslands,true,Grasslands lack the woody incense tree or shrub cover needed for this good.,,grasslands,,,,,
+arid_jungle,true,Arid jungle is an unsuitable or incoherent proxy for incense-source habitat.,,jungle,arid,,,,
+tropical_desert,true,Tropical desert lacks the humid forest or dry resin woodland signal needed for incense.,,desert,tropical,,,,
+subtropical_desert_no_water,true,Subtropical desert without river or lake water is too dry for reliable incense-source trees.,,desert,subtropical,no,no,,
+wetlands_arid,true,Arid wetlands are not a reliable habitat for frankincense myrrh agarwood or sandalwood.,wetlands,,arid,,,,
+wetlands_soil_awful,true,Awful wetland soils are too waterlogged or degraded for meaningful incense tree production.,wetlands,,,,,soil_awful,
+wetlands_soil_barren,true,Barren wetland soils lack viable incense-source tree habitat.,wetlands,,,,,soil_barren,
