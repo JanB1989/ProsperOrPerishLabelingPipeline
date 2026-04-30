@@ -45,3 +45,29 @@ def test_write_mod_can_preserve_existing_metadata(tmp_path: Path) -> None:
 
     assert (mod_path / ".metadata" / "metadata.json").read_text(encoding="utf-8") == '{"name":"Foundations"}'
     assert (mod_path / ".metadata" / "thumbnail.png").read_bytes() == b"foundations-png"
+
+
+def test_write_managed_mod_only_writes_generated_files(tmp_path: Path) -> None:
+    mod_path = tmp_path / "Prosper"
+    metadata = mod_path / ".metadata" / "metadata.json"
+    unmanaged = mod_path / "in_game" / "common" / "buildings" / "handmade.txt"
+    metadata.parent.mkdir(parents=True)
+    unmanaged.parent.mkdir(parents=True)
+    metadata.write_text('{"name":"Prosper"}', encoding="utf-8")
+    unmanaged.write_text("handmade = {}\n", encoding="utf-8")
+
+    writer_mod.write_managed_mod(
+        mod_path,
+        {"alpha": [("fish", 0.1)]},
+        modifier_prefix="pp",
+        generated_label="Prosper or Perish",
+    )
+
+    assert metadata.read_text(encoding="utf-8") == '{"name":"Prosper"}'
+    assert unmanaged.read_text(encoding="utf-8") == "handmade = {}\n"
+    assert (mod_path / "main_menu" / "common" / "static_modifiers" / "pp_location_modifiers.txt").is_file()
+    assert (mod_path / "in_game" / "common" / "on_action" / "pp_apply_location_modifiers.txt").is_file()
+    assert (
+        mod_path / "main_menu" / "localization" / "english" / "pp_location_modifiers_l_english.yml"
+    ).is_file()
+    assert not (mod_path / "in_game" / "gfx" / "map" / "map_modes" / "pp_local_output_modifier_map_modes.txt").exists()

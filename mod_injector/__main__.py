@@ -26,7 +26,7 @@ from mod_injector.validation import (
     check_hash_broadcast_consistency,
     check_raw_material_coverage,
 )
-from mod_injector.writer import build_location_to_goods, write_mod
+from mod_injector.writer import build_location_to_goods, write_managed_mod, write_mod
 
 
 def _default_config_path() -> Path:
@@ -181,16 +181,25 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
         )
         return 0
     phase(4, 4, "Write mod")
-    mod_path = write_mod(
-        cfg.mod_output_dir,
-        cfg.template_dir,
-        cfg.mod_name,
-        loc_to_goods,
-        round_decimals=rd,
-        modifier_prefix=cfg.modifier_prefix,
-        generated_label=cfg.generated_label,
-        preserve_metadata=cfg.preserve_metadata,
-    )
+    if cfg.managed_write_mode == "mod_root":
+        mod_path = write_managed_mod(
+            cfg.mod_output_dir / cfg.mod_name,
+            loc_to_goods,
+            round_decimals=rd,
+            modifier_prefix=cfg.modifier_prefix,
+            generated_label=cfg.generated_label,
+        )
+    else:
+        mod_path = write_mod(
+            cfg.mod_output_dir,
+            cfg.template_dir,
+            cfg.mod_name,
+            loc_to_goods,
+            round_decimals=rd,
+            modifier_prefix=cfg.modifier_prefix,
+            generated_label=cfg.generated_label,
+            preserve_metadata=cfg.preserve_metadata,
+        )
     done_summary(
         [
             ("Mod", cfg.mod_name),

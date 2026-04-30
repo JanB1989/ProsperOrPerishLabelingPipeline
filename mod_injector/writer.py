@@ -228,3 +228,54 @@ def write_mod(
     if dup.is_file():
         dup.unlink()
     return mod_path
+
+
+def write_managed_mod(
+    mod_root: Path,
+    loc_to_goods: dict[str, list[tuple[str, float]]],
+    *,
+    round_decimals: int = 2,
+    modifier_prefix: str = "ppf",
+    generated_label: str = "Prosper or Perish Farming",
+) -> Path:
+    """Write only generated labeling files into an existing mod root."""
+
+    mod_path = Path(mod_root)
+    if not mod_path.is_dir():
+        raise FileNotFoundError(f"managed mod root not found: {mod_path}")
+    file_prefix = _sanitize_tag(modifier_prefix)
+
+    modifiers_dir = mod_path / "main_menu" / "common" / "static_modifiers"
+    modifiers_dir.mkdir(parents=True, exist_ok=True)
+    (modifiers_dir / f"{file_prefix}_location_modifiers.txt").write_text(
+        _gen_location_modifiers(
+            loc_to_goods,
+            decimals=round_decimals,
+            modifier_prefix=modifier_prefix,
+            generated_label=generated_label,
+        ),
+        encoding="utf-8",
+    )
+
+    on_action_dir = mod_path / "in_game" / "common" / "on_action"
+    on_action_dir.mkdir(parents=True, exist_ok=True)
+    (on_action_dir / f"{file_prefix}_apply_location_modifiers.txt").write_text(
+        _gen_on_action(
+            loc_to_goods,
+            modifier_prefix=modifier_prefix,
+            generated_label=generated_label,
+        ),
+        encoding="utf-8",
+    )
+
+    loc_out = mod_path / "main_menu" / "localization" / "english"
+    loc_out.mkdir(parents=True, exist_ok=True)
+    _ensure_utf8_bom_yml(
+        loc_out / f"{file_prefix}_location_modifiers_l_english.yml",
+        _gen_localization_stub(
+            loc_to_goods,
+            modifier_prefix=modifier_prefix,
+            generated_label=generated_label,
+        ),
+    )
+    return mod_path

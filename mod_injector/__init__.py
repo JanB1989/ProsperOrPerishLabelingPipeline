@@ -18,7 +18,7 @@ from mod_injector.validation import (
     check_hash_broadcast_consistency,
     check_raw_material_coverage,
 )
-from mod_injector.writer import build_location_to_goods, write_mod
+from mod_injector.writer import build_location_to_goods, write_managed_mod, write_mod
 
 __all__ = [
     "ModInjectorConfig",
@@ -36,5 +36,6 @@ __all__ = [
     "CoverageReport",
     "ExportCoverageReport",
     "build_location_to_goods",
+    "write_managed_mod",
     "write_mod",
 ]

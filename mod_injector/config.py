@@ -29,6 +29,7 @@ class ModInjectorConfig:
     modifier_prefix: str
     generated_label: str
     preserve_metadata: bool
+    managed_write_mode: str
     goods: tuple[GoodSpec, ...]
 
 
@@ -112,6 +113,13 @@ def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
         if isinstance(preserve_metadata_raw, str)
         else bool(preserve_metadata_raw)
     )
+    managed_write_mode = str(
+        raw.get("managed_write_mode", raw.get("managedWriteMode", "template_copy"))
+    ).strip() or "template_copy"
+    if managed_write_mode not in {"template_copy", "mod_root"}:
+        raise ValueError(
+            f"{cfg_path}: managed_write_mode must be 'template_copy' or 'mod_root'"
+        )
     goods_raw = raw.get("goods")
     goods: list[GoodSpec]
     if goods_raw is None or goods_raw == []:
@@ -157,5 +165,6 @@ def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
         modifier_prefix=modifier_prefix,
         generated_label=generated_label,
         preserve_metadata=preserve_metadata,
+        managed_write_mode=managed_write_mode,
         goods=tuple(goods),
     )
