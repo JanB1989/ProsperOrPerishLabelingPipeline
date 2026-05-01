@@ -101,3 +101,17 @@ def test_scores_for_good_forces_dealbreaker_productivity(tmp_path) -> None:
         + export_report.labeler_broadcast_rows
         == export_report.rows_with_raw_material
     )
+
+
+def test_scores_for_good_can_override_dealbreaker_productivity(tmp_path) -> None:
+    _, cfg = _write_evaluator(tmp_path)
+
+    out = scores_for_good(
+        cfg,
+        scale="rank_uniform",
+        null_productivity=-0.6,
+    ).sort("location_tag")
+
+    rows = {r["location_tag"]: r for r in out.iter_rows(named=True)}
+    assert rows["loc_blocked"]["productivity"] == pytest.approx(-0.6)
+    assert rows["loc_blocked"][DEALBREAKER_COLUMN] is True

@@ -176,6 +176,30 @@ def _add_productivity_tanh_iqr(
     )
 
 
+def _remap_output_bounds(
+    df: pl.DataFrame,
+    *,
+    out_col: str,
+    output_min: float | None,
+    output_max: float | None,
+) -> pl.DataFrame:
+    if output_min is None and output_max is None:
+        return df
+    lo = -1.0 if output_min is None else float(output_min)
+    hi = 1.0 if output_max is None else float(output_max)
+    if not math.isfinite(lo) or not math.isfinite(hi):
+        raise ValueError("output_min and output_max must be finite")
+    if hi < lo:
+        raise ValueError("output_max must be greater than or equal to output_min")
+    remapped = ((pl.col(out_col) + 1.0) / 2.0) * (hi - lo) + lo
+    return df.with_columns(
+        pl.when(pl.col(out_col).is_null())
+        .then(None)
+        .otherwise(remapped)
+        .alias(out_col)
+    )
+
+
 def apply_scale(
     df: pl.DataFrame,
     *,
@@ -188,15 +212,29 @@ def apply_scale(
     # Mean-center updates ``mmr_col`` in the working frame (export/debug). Current scale
     # modes are translation-equivariant in ``mmr_col``, so ``out_col`` is unchanged vs raw.
     work = center_mmr_column(df, mmr_col=mmr_col) if mmr_mean_center else df
+    output_min = kwargs.pop("output_min", None)
+    output_max = kwargs.pop("output_max", None)
     if mode == "rank_uniform":
-        return _add_productivity_rank_uniform(work, mmr_col=mmr_col, out_col=out_col)
+        scaled = _add_productivity_rank_uniform(work, mmr_col=mmr_col, out_col=out_col)
+        return _remap_output_bounds(
+            scaled,
+            out_col=out_col,
+            output_min=output_min,
+            output_max=output_max,
+        )
     if mode == "min_max_linear":
-        return _add_productivity_min_max_linear(work, mmr_col=mmr_col, out_col=out_col)
+        scaled = _add_productivity_min_max_linear(work, mmr_col=mmr_col, out_col=out_col)
+        return _remap_output_bounds(
+            scaled,
+            out_col=out_col,
+            output_min=output_min,
+            output_max=output_max,
+        )
     if mode == "linear_percentile":
         low_q = float(kwargs.get("low_q", 0.05))
         high_q = float(kwargs.get("high_q", 0.95))
         apply_nudge = bool(kwargs.get("apply_nudge", True))
-        return _add_productivity_linear_percentile(
+        scaled = _add_productivity_linear_percentile(
             work,
             mmr_col=mmr_col,
             out_col=out_col,
@@ -204,7 +242,19 @@ def apply_scale(
             high_q=high_q,
             apply_nudge=apply_nudge,
         )
+        return _remap_output_bounds(
+            scaled,
+            out_col=out_col,
+            output_min=output_min,
+            output_max=output_max,
+        )
     if mode == "tanh_iqr":
         k = float(kwargs.get("k", 1.0))
-        return _add_productivity_tanh_iqr(work, mmr_col=mmr_col, out_col=out_col, k=k)
+        scaled = _add_productivity_tanh_iqr(work, mmr_col=mmr_col, out_col=out_col, k=k)
+        return _remap_output_bounds(
+            scaled,
+            out_col=out_col,
+            output_min=output_min,
+            output_max=output_max,
+        )
     raise ValueError(f"Unknown scale mode: {mode!r}")

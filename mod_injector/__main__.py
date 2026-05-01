@@ -46,6 +46,13 @@ def _scale_for_good(cfg: ModInjectorConfig, g, cli_scale: str | None) -> tuple[S
     return cast(ScaleMode, mode), args
 
 
+def _null_productivity(cfg: ModInjectorConfig) -> float | None:
+    raw = cfg.defaults.get("null_productivity", cfg.defaults.get("nullProductivity"))
+    if raw is None:
+        return None
+    return float(raw)
+
+
 def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str | None, dry_run: bool) -> int:
     frames: list[pl.DataFrame] = []
     baseline_path = cfg.baseline_parquet
@@ -119,7 +126,11 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
                 mmr_mean_center=mmr_mean_center,
                 **scale_args,
             )
-            scaled = apply_dealbreaker_productivity(scaled, fgc)
+            scaled = apply_dealbreaker_productivity(
+                scaled,
+                fgc,
+                null_productivity=_null_productivity(cfg),
+            )
             scaled = keep_scores_for_raw_material_rows(scaled)
             sc = scaled.with_columns(pl.lit(g.trade_good).alias("good"))
             keep = [

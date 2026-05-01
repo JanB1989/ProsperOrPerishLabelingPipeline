@@ -87,12 +87,17 @@ def apply_dealbreaker_productivity(
     *,
     productivity_col: str = "productivity",
     dealbreaker_col: str = DEALBREAKER_COLUMN,
+    null_productivity: float | None = None,
 ) -> pl.DataFrame:
     """Overwrite configured dealbreaker rows with the fixed per-good productivity."""
     if dealbreaker_col not in df.columns or productivity_col not in df.columns:
         return df
-    forced = pl.lit(float(cfg.dealbreaker_productivity))
-    if DEALBREAKER_PRODUCTIVITY_COLUMN in df.columns:
+    forced = pl.lit(
+        float(cfg.dealbreaker_productivity)
+        if null_productivity is None
+        else float(null_productivity)
+    )
+    if null_productivity is None and DEALBREAKER_PRODUCTIVITY_COLUMN in df.columns:
         forced = pl.col(DEALBREAKER_PRODUCTIVITY_COLUMN).fill_null(forced)
     return df.with_columns(
         pl.when(pl.col(dealbreaker_col))
@@ -233,6 +238,7 @@ def scores_for_good(
     scale: ScaleMode = "rank_uniform",
     scale_args: dict[str, object] | None = None,
     mmr_mean_center: bool = True,
+    null_productivity: float | None = None,
 ) -> pl.DataFrame:
     lp = load_labeling_config(evaluator_yaml)
     cfg_path = Path(evaluator_yaml).resolve()
@@ -249,7 +255,11 @@ def scores_for_good(
         mmr_mean_center=mmr_mean_center,
         **(scale_args or {}),
     )
-    scaled = apply_dealbreaker_productivity(scaled, fgc)
+    scaled = apply_dealbreaker_productivity(
+        scaled,
+        fgc,
+        null_productivity=null_productivity,
+    )
     scaled = keep_scores_for_raw_material_rows(scaled)
     out = scaled.with_columns(pl.lit(lp.trade_good).alias("good"))
     keep = [

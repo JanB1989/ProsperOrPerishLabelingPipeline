@@ -1,6 +1,7 @@
 ﻿from __future__ import annotations
 
 import polars as pl
+import pytest
 
 from mod_injector.scaling import apply_scale
 
@@ -59,3 +60,21 @@ def test_mmr_mean_center_disabled_preserves_mean() -> None:
     )
     m = float(out["mmr"].drop_nulls().mean())
     assert abs(m - 10.0) < 1e-9
+
+
+def test_output_bounds_remap_non_null_values() -> None:
+    out = apply_scale(
+        _mmr_frame(),
+        mode="rank_uniform",
+        mmr_col="mmr",
+        out_col="p",
+        output_min=-0.6,
+        output_max=0.4,
+    )
+
+    values = out["p"].to_list()
+    assert values[:3] == pytest.approx([-0.6, -0.1, 0.4])
+    assert values[3] is None
+    s = out["p"].drop_nulls()
+    assert float(s.min()) >= -0.6
+    assert float(s.max()) <= 0.4
