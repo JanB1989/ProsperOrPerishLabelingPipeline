@@ -15,14 +15,11 @@ build/
 htmlcov/
 
 # Local/generated EU5 analysis artifacts.
-base_data/
-goods_data/
 artifacts/
 reports/
 tmp*/
 
 # Notebook-rendered and generated mod outputs.
 notebooks/out/
-*.parquet
 *.arrow
 *.feather

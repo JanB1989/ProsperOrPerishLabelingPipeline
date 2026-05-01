@@ -1,0 +1,81 @@
+schema_version: 1
+trade_good: tobacco
+created_utc: '2026-04-30T22:39:48Z'
+budget_seconds: 900.0
+alpha: 2.0
+fingerprint:
+  model_name: google/gemma-4-e4b
+  temperature: 1.0
+  thinking_mode: true
+  max_tokens: 65536
+  feature_hash_seed: 913347232
+  location_features_sha256: 469f0f8d65e3e94a186cb1d447f03f45c01fb29dd6748dff3d85abbdb9264c12
+  prompt_module_sha256: 7268d0fb3ed2ba07243a40c3c7d5c9b16df1f812aa06ff2ca6230aa31687c542
+  n_min: 2
+  n_max: 19
+pool_size: 17
+full_1v1_matchups: 218130
+n2_self_consistency: 0.894737
+per_n:
+- n: 2
+  calls: 60
+  latency_s:
+    mean: 6.3092
+    p50: 6.0639
+    p90: 7.1373
+  fidelity: 0.894737
+  fidelity_se: 0.070406
+  pairs_per_call: 1
+  info_rate: 0.126886
+- n: 7
+  calls: 1
+  latency_s:
+    mean: 12.2643
+    p50: 12.2643
+    p90: 12.2643
+  fidelity: 1.0
+  fidelity_se: 0.0
+  pairs_per_call: 21
+  info_rate: 1.712287
+- n: 10
+  calls: 3
+  latency_s:
+    mean: 18.9163
+    p50: 19.0564
+    p90: 19.9438
+  fidelity: 1.0
+  fidelity_se: 0.0
+  pairs_per_call: 45
+  info_rate: 2.378901
+- n: 13
+  calls: 2
+  latency_s:
+    mean: 26.0036
+    p50: 26.0036
+    p90: 27.4526
+  fidelity: 0.888889
+  fidelity_se: 0.104757
+  pairs_per_call: 78
+  info_rate: 2.370042
+- n: 15
+  calls: 7
+  latency_s:
+    mean: 21.2582
+    p50: 22.2987
+    p90: 24.8962
+  fidelity: 0.971429
+  fidelity_se: 0.02816
+  pairs_per_call: 105
+  info_rate: 4.661061
+- n: 17
+  calls: 5
+  latency_s:
+    mean: 24.7437
+    p50: 23.2029
+    p90: 32.3812
+  fidelity: 0.942857
+  fidelity_se: 0.039235
+  pairs_per_call: 136
+  info_rate: 4.886132
+recommended_n_static: 17
+eta_full_1v1_at_recommended_hours: 12.400742990162833

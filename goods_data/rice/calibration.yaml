@@ -1,0 +1,81 @@
+schema_version: 1
+trade_good: rice
+created_utc: '2026-05-01T09:27:18Z'
+budget_seconds: 900.0
+alpha: 2.0
+fingerprint:
+  model_name: google/gemma-4-e4b
+  temperature: 1.0
+  thinking_mode: true
+  max_tokens: 65536
+  feature_hash_seed: 913347232
+  location_features_sha256: 469f0f8d65e3e94a186cb1d447f03f45c01fb29dd6748dff3d85abbdb9264c12
+  prompt_module_sha256: fe329e6705d844444a65db5b1dc58de6734ebd765fdb432f887bc03b232a7e8e
+  n_min: 2
+  n_max: 19
+pool_size: 17
+full_1v1_matchups: 708645
+n2_self_consistency: 1.0
+per_n:
+- n: 2
+  calls: 67
+  latency_s:
+    mean: 5.9447
+    p50: 5.8261
+    p90: 6.8045
+  fidelity: 1.0
+  fidelity_se: 0.0
+  pairs_per_call: 1
+  info_rate: 0.168218
+- n: 7
+  calls: 3
+  latency_s:
+    mean: 10.8581
+    p50: 10.3781
+    p90: 11.7278
+  fidelity: 1.0
+  fidelity_se: 0.0
+  pairs_per_call: 21
+  info_rate: 1.934047
+- n: 10
+  calls: 5
+  latency_s:
+    mean: 17.1227
+    p50: 16.5139
+    p90: 20.4546
+  fidelity: 1.0
+  fidelity_se: 0.0
+  pairs_per_call: 45
+  info_rate: 2.628087
+- n: 13
+  calls: 8
+  latency_s:
+    mean: 19.8838
+    p50: 19.8886
+    p90: 22.8141
+  fidelity: 0.967742
+  fidelity_se: 0.022439
+  pairs_per_call: 78
+  info_rate: 3.673799
+- n: 15
+  calls: 2
+  latency_s:
+    mean: 23.9717
+    p50: 23.9717
+    p90: 24.9592
+  fidelity: 1.0
+  fidelity_se: 0.0
+  pairs_per_call: 105
+  info_rate: 4.380173
+- n: 17
+  calls: 4
+  latency_s:
+    mean: 23.7569
+    p50: 24.9326
+    p90: 27.3749
+  fidelity: 0.942308
+  fidelity_se: 0.032334
+  pairs_per_call: 136
+  info_rate: 5.08317
+recommended_n_static: 17
+eta_full_1v1_at_recommended_hours: 38.725017171927824

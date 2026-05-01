@@ -1,0 +1,91 @@
+schema_version: 1
+trade_good: medicaments
+created_utc: '2026-04-29T12:48:12Z'
+budget_seconds: 900.0
+alpha: 2.0
+fingerprint:
+  model_name: google/gemma-4-e4b
+  temperature: 1.0
+  thinking_mode: true
+  max_tokens: 65536
+  feature_hash_seed: 913347232
+  location_features_sha256: 469f0f8d65e3e94a186cb1d447f03f45c01fb29dd6748dff3d85abbdb9264c12
+  prompt_module_sha256: 8c170495061eca9054ae329487b92eab6cf1c21ee9b219c2e0265ec46ce6c0a4
+  n_min: 2
+  n_max: 19
+pool_size: 17
+full_1v1_matchups: 1226961
+n2_self_consistency: 0.95
+per_n:
+- n: 2
+  calls: 67
+  latency_s:
+    mean: 6.0425
+    p50: 5.9283
+    p90: 6.6637
+  fidelity: 0.95
+  fidelity_se: 0.048734
+  pairs_per_call: 1
+  info_rate: 0.14936
+- n: 4
+  calls: 2
+  latency_s:
+    mean: 7.7117
+    p50: 7.7117
+    p90: 8.1726
+  fidelity: 1.0
+  fidelity_se: 0.0
+  pairs_per_call: 6
+  info_rate: 0.778035
+- n: 7
+  calls: 2
+  latency_s:
+    mean: 12.5405
+    p50: 12.5405
+    p90: 12.7551
+  fidelity: 1.0
+  fidelity_se: 0.0
+  pairs_per_call: 21
+  info_rate: 1.674574
+- n: 10
+  calls: 1
+  latency_s:
+    mean: 15.3032
+    p50: 15.3032
+    p90: 15.3032
+  fidelity: 1.0
+  fidelity_se: 0.0
+  pairs_per_call: 45
+  info_rate: 2.940555
+- n: 13
+  calls: 7
+  latency_s:
+    mean: 17.0848
+    p50: 17.213
+    p90: 21.2307
+  fidelity: 0.870968
+  fidelity_se: 0.06021
+  pairs_per_call: 78
+  info_rate: 3.463294
+- n: 15
+  calls: 7
+  latency_s:
+    mean: 19.1015
+    p50: 19.3274
+    p90: 20.9691
+  fidelity: 0.888889
+  fidelity_se: 0.042767
+  pairs_per_call: 105
+  info_rate: 4.343278
+- n: 17
+  calls: 6
+  latency_s:
+    mean: 19.3703
+    p50: 19.94
+    p90: 21.4874
+  fidelity: 0.907407
+  fidelity_se: 0.039445
+  pairs_per_call: 136
+  info_rate: 5.781052
+recommended_n_static: 17
+eta_full_1v1_at_recommended_hours: 58.95510481026746

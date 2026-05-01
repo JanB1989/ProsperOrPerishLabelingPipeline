@@ -1,0 +1,91 @@
+schema_version: 1
+trade_good: legumes
+created_utc: '2026-04-27T12:46:30Z'
+budget_seconds: 900.0
+alpha: 2.0
+fingerprint:
+  model_name: google/gemma-4-e4b
+  temperature: 1.0
+  thinking_mode: true
+  max_tokens: 65536
+  feature_hash_seed: 913347232
+  location_features_sha256: 469f0f8d65e3e94a186cb1d447f03f45c01fb29dd6748dff3d85abbdb9264c12
+  prompt_module_sha256: 75bf37d430dfa9df7c72c11cf266d49f2d17fd6a4fc0f5a7fecf02578b12c180
+  n_min: 2
+  n_max: 19
+pool_size: 17
+full_1v1_matchups: 379756
+n2_self_consistency: 0.952381
+per_n:
+- n: 2
+  calls: 67
+  latency_s:
+    mean: 6.2307
+    p50: 6.1174
+    p90: 7.0826
+  fidelity: 0.952381
+  fidelity_se: 0.046471
+  pairs_per_call: 1
+  info_rate: 0.145575
+- n: 4
+  calls: 1
+  latency_s:
+    mean: 8.3687
+    p50: 8.3687
+    p90: 8.3687
+  fidelity: 0.0
+  fidelity_se: 0.0
+  pairs_per_call: 6
+  info_rate: 0.0
+- n: 7
+  calls: 7
+  latency_s:
+    mean: 12.5543
+    p50: 12.7115
+    p90: 13.4921
+  fidelity: 1.0
+  fidelity_se: 0.0
+  pairs_per_call: 21
+  info_rate: 1.67274
+- n: 10
+  calls: 6
+  latency_s:
+    mean: 14.4589
+    p50: 14.5529
+    p90: 17.0431
+  fidelity: 1.0
+  fidelity_se: 0.0
+  pairs_per_call: 45
+  info_rate: 3.112271
+- n: 13
+  calls: 2
+  latency_s:
+    mean: 17.1967
+    p50: 17.1967
+    p90: 18.4315
+  fidelity: 0.875
+  fidelity_se: 0.116927
+  pairs_per_call: 78
+  info_rate: 3.472681
+- n: 15
+  calls: 4
+  latency_s:
+    mean: 18.9101
+    p50: 18.9242
+    p90: 21.4054
+  fidelity: 0.90625
+  fidelity_se: 0.051527
+  pairs_per_call: 105
+  info_rate: 4.560271
+- n: 17
+  calls: 6
+  latency_s:
+    mean: 23.3332
+    p50: 21.4493
+    p90: 29.3297
+  fidelity: 0.962963
+  fidelity_se: 0.0257
+  pairs_per_call: 136
+  info_rate: 5.404862
+recommended_n_static: 17
+eta_full_1v1_at_recommended_hours: 19.51720052657561
