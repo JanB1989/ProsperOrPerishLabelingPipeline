@@ -27,6 +27,9 @@ from mod_injector.validation import (
     check_raw_material_coverage,
 )
 from mod_injector.writer import build_location_to_goods, write_managed_mod, write_mod
+from prosper_or_perish_population_capacity.staple_capacity import (
+    local_population_capacity_modifiers,
+)
 
 
 def _default_config_path() -> Path:
@@ -178,14 +181,16 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
     rd = int(cfg.defaults.get("round_decimals", 2))
     dz = bool(cfg.defaults.get("drop_zero_productivity", cfg.defaults.get("drop_zero_rows", True)))
     loc_to_goods = build_location_to_goods(merged, round_decimals=rd, drop_zero=dz)
-    if not loc_to_goods:
-        print("ERROR: no location modifiers after rounding / drop zero.", file=sys.stderr)
+    loc_to_capacity = local_population_capacity_modifiers(merged)
+    if not loc_to_goods and not loc_to_capacity:
+        print("ERROR: no location modifiers after rounding / drop zero and capacity calculation.", file=sys.stderr)
         return 1
     if dry_run:
         subbanner("Dry run (no mod write)")
         kv(
             [
-                ("Distinct locations", f"{len(loc_to_goods):,}"),
+                ("Distinct output locations", f"{len(loc_to_goods):,}"),
+                ("Distinct capacity locations", f"{len(loc_to_capacity):,}"),
                 ("Total keys", f"{sum(len(v) for v in loc_to_goods.values()):,}"),
                 ("Goods", ", ".join(sorted({g for v in loc_to_goods.values() for g, _ in v}))),
             ]
@@ -196,6 +201,7 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
         mod_path = write_managed_mod(
             cfg.mod_output_dir / cfg.mod_name,
             loc_to_goods,
+            extra_location_modifiers=loc_to_capacity,
             round_decimals=rd,
             modifier_prefix=cfg.modifier_prefix,
             generated_label=cfg.generated_label,
@@ -206,6 +212,7 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
             cfg.template_dir,
             cfg.mod_name,
             loc_to_goods,
+            extra_location_modifiers=loc_to_capacity,
             round_decimals=rd,
             modifier_prefix=cfg.modifier_prefix,
             generated_label=cfg.generated_label,
@@ -215,7 +222,8 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
         [
             ("Mod", cfg.mod_name),
             ("Path", str(mod_path)),
-            ("Locations", f"{len(loc_to_goods):,}"),
+            ("Output locations", f"{len(loc_to_goods):,}"),
+            ("Capacity locations", f"{len(loc_to_capacity):,}"),
             ("Exported goods", ", ".join(exported_goods)),
             ("Skipped goods", ", ".join(g for g, _ in skipped_goods) or "none"),
             ("Failed goods", ", ".join(g for g, _ in failed_goods) or "none"),

@@ -14,6 +14,7 @@ dependencies = [
     "jupyterlab>=4.0.0",
     "matplotlib>=3.8.0",
     "openskill>=6.2.0",
+    "prosper-or-perish-population-capacity-pipeline",
 ]
 
 [project.optional-dependencies]
@@ -39,3 +40,6 @@ markers = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.uv.sources]
+prosper-or-perish-population-capacity-pipeline = { path = "../ProsperOrPerishPopulationCapacityPipeline", editable = true }

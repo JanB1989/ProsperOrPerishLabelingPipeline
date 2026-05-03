@@ -14,6 +14,29 @@ def test_gen_location_modifiers_contains_keys() -> None:
     assert "local_wheat_output_modifier = 0.10" in text
 
 
+def test_gen_location_modifiers_contains_extra_population_capacity() -> None:
+    loc_to_goods = {"rice_delta": [("rice", 0.4)]}
+    text = writer_mod._gen_location_modifiers(
+        loc_to_goods,
+        extra_location_modifiers={"rice_delta": {"local_population_capacity": 115}},
+        decimals=2,
+    )
+
+    assert text.count("local_population_capacity =") == 1
+    assert "local_population_capacity = 115" in text
+    assert "local_rice_output_modifier = 0.40" in text
+
+
+def test_gen_on_action_includes_capacity_only_locations() -> None:
+    text = writer_mod._gen_on_action(
+        {},
+        extra_location_modifiers={"rice_delta": {"local_population_capacity": 115}},
+    )
+
+    assert "location:rice_delta" in text
+    assert "ppf_loc_rice_delta" in text
+
+
 def test_gen_on_action_contains_location_blocks() -> None:
     loc_to_goods = {"alpha": [("fish", 0.1)]}
     text = writer_mod._gen_on_action(loc_to_goods)
