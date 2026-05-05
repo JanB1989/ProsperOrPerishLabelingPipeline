@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 from mod_injector import writer as writer_mod
@@ -94,3 +95,27 @@ def test_write_managed_mod_only_writes_generated_files(tmp_path: Path) -> None:
         mod_path / "main_menu" / "localization" / "english" / "pp_location_modifiers_l_english.yml"
     ).is_file()
     assert not (mod_path / "in_game" / "gfx" / "map" / "map_modes" / "pp_local_output_modifier_map_modes.txt").exists()
+
+
+def test_write_managed_mod_preserves_unchanged_generated_mtime(tmp_path: Path) -> None:
+    mod_path = tmp_path / "Prosper"
+    mod_path.mkdir()
+
+    writer_mod.write_managed_mod(
+        mod_path,
+        {"alpha": [("fish", 0.1)]},
+        modifier_prefix="pp",
+        generated_label="Prosper or Perish",
+    )
+    generated = mod_path / "main_menu" / "common" / "static_modifiers" / "pp_location_modifiers.txt"
+    fixed_time = 1_700_000_000_000_000_000
+    os.utime(generated, ns=(fixed_time, fixed_time))
+
+    writer_mod.write_managed_mod(
+        mod_path,
+        {"alpha": [("fish", 0.1)]},
+        modifier_prefix="pp",
+        generated_label="Prosper or Perish",
+    )
+
+    assert generated.stat().st_mtime_ns == fixed_time

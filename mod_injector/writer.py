@@ -158,9 +158,23 @@ def _gen_localization_stub(
 def _ensure_utf8_bom_yml(path: Path, text: str) -> None:
     raw = text.encode("utf-8")
     if raw.startswith(b"\xef\xbb\xbf"):
-        path.write_bytes(raw)
+        _write_bytes_if_changed(path, raw)
     else:
-        path.write_bytes(b"\xef\xbb\xbf" + raw)
+        _write_bytes_if_changed(path, b"\xef\xbb\xbf" + raw)
+
+
+def _write_text_if_changed(path: Path, text: str, *, encoding: str = "utf-8") -> bool:
+    if path.exists() and path.read_text(encoding=encoding) == text:
+        return False
+    path.write_text(text, encoding=encoding)
+    return True
+
+
+def _write_bytes_if_changed(path: Path, raw: bytes) -> bool:
+    if path.exists() and path.read_bytes() == raw:
+        return False
+    path.write_bytes(raw)
+    return True
 
 
 def _capture_preserved_metadata(mod_path: Path) -> dict[Path, bytes]:
@@ -208,7 +222,8 @@ def write_mod(
     file_prefix = _sanitize_tag(modifier_prefix)
     modifiers_dir = mod_path / "main_menu" / "common" / "static_modifiers"
     modifiers_dir.mkdir(parents=True, exist_ok=True)
-    (modifiers_dir / f"{file_prefix}_location_modifiers.txt").write_text(
+    _write_text_if_changed(
+        modifiers_dir / f"{file_prefix}_location_modifiers.txt",
         _gen_location_modifiers(
             loc_to_goods,
             extra_location_modifiers=extra_location_modifiers,
@@ -216,18 +231,17 @@ def write_mod(
             modifier_prefix=modifier_prefix,
             generated_label=generated_label,
         ),
-        encoding="utf-8",
     )
     on_action_dir = mod_path / "in_game" / "common" / "on_action"
     on_action_dir.mkdir(parents=True, exist_ok=True)
-    (on_action_dir / f"{file_prefix}_apply_location_modifiers.txt").write_text(
+    _write_text_if_changed(
+        on_action_dir / f"{file_prefix}_apply_location_modifiers.txt",
         _gen_on_action(
             loc_to_goods,
             extra_location_modifiers=extra_location_modifiers,
             modifier_prefix=modifier_prefix,
             generated_label=generated_label,
         ),
-        encoding="utf-8",
     )
     mm_tpl = td / mapmode_loc_relative
     dup = mod_path / mapmode_loc_relative
@@ -267,7 +281,8 @@ def write_managed_mod(
 
     modifiers_dir = mod_path / "main_menu" / "common" / "static_modifiers"
     modifiers_dir.mkdir(parents=True, exist_ok=True)
-    (modifiers_dir / f"{file_prefix}_location_modifiers.txt").write_text(
+    _write_text_if_changed(
+        modifiers_dir / f"{file_prefix}_location_modifiers.txt",
         _gen_location_modifiers(
             loc_to_goods,
             extra_location_modifiers=extra_location_modifiers,
@@ -275,19 +290,18 @@ def write_managed_mod(
             modifier_prefix=modifier_prefix,
             generated_label=generated_label,
         ),
-        encoding="utf-8",
     )
 
     on_action_dir = mod_path / "in_game" / "common" / "on_action"
     on_action_dir.mkdir(parents=True, exist_ok=True)
-    (on_action_dir / f"{file_prefix}_apply_location_modifiers.txt").write_text(
+    _write_text_if_changed(
+        on_action_dir / f"{file_prefix}_apply_location_modifiers.txt",
         _gen_on_action(
             loc_to_goods,
             extra_location_modifiers=extra_location_modifiers,
             modifier_prefix=modifier_prefix,
             generated_label=generated_label,
         ),
-        encoding="utf-8",
     )
 
     loc_out = mod_path / "main_menu" / "localization" / "english"
