@@ -28,8 +28,10 @@ from mod_injector.validation import (
 )
 from mod_injector.writer import build_location_to_goods, write_managed_mod, write_mod
 from prosper_or_perish_population_capacity.staple_capacity import (
+    StapleCapacityConfig,
     local_population_capacity_modifiers,
 )
+from prosper_or_perish_population_capacity.config import load_pipeline_config
 
 
 def _default_config_path() -> Path:
@@ -54,6 +56,16 @@ def _null_productivity(cfg: ModInjectorConfig) -> float | None:
     if raw is None:
         return None
     return float(raw)
+
+
+def _population_capacity_scale(cfg: ModInjectorConfig) -> StapleCapacityConfig:
+    if cfg.population_capacity_config_path is None:
+        return StapleCapacityConfig()
+    pop_config = load_pipeline_config(cfg.population_capacity_config_path)
+    return StapleCapacityConfig(
+        capacity_min=pop_config.capacity_scale.minimum,
+        capacity_max=pop_config.capacity_scale.maximum,
+    )
 
 
 def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str | None, dry_run: bool) -> int:
@@ -181,7 +193,7 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
     rd = int(cfg.defaults.get("round_decimals", 2))
     dz = bool(cfg.defaults.get("drop_zero_productivity", cfg.defaults.get("drop_zero_rows", True)))
     loc_to_goods = build_location_to_goods(merged, round_decimals=rd, drop_zero=dz)
-    loc_to_capacity = local_population_capacity_modifiers(merged)
+    loc_to_capacity = local_population_capacity_modifiers(merged, config=_population_capacity_scale(cfg))
     if not loc_to_goods and not loc_to_capacity:
         print("ERROR: no location modifiers after rounding / drop zero and capacity calculation.", file=sys.stderr)
         return 1

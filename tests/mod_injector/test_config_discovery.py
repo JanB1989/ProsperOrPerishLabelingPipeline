@@ -105,6 +105,33 @@ def test_load_mod_injector_config_explicit_goods_still_works(tmp_path: Path) -> 
     assert cfg.goods[0].trade_good == "only"
 
 
+def test_load_mod_injector_config_accepts_population_capacity_config(tmp_path: Path) -> None:
+    (tmp_path / "GoodsEvaluator" / "rice").mkdir(parents=True)
+    (tmp_path / "GoodsEvaluator" / "rice" / "config.yaml").write_text(
+        "trade_good: rice\nbaseline_parquet: ../base.parquet\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "population_capacity.toml").write_text("[capacity_scale]\nmin = 0\nmax = 160\n", encoding="utf-8")
+    cfg_path = tmp_path / "mod.yaml"
+    cfg_path.write_text(
+        textwrap.dedent(
+            """
+            mod_name: T
+            mod_output_dir: o
+            template_dir: t
+            baseline_parquet: b.parquet
+            population_capacity_config: population_capacity.toml
+            defaults: {}
+            """
+        ).strip(),
+        encoding="utf-8",
+    )
+
+    cfg = load_mod_injector_config(cfg_path)
+
+    assert cfg.population_capacity_config_path == tmp_path / "population_capacity.toml"
+
+
 def test_load_mod_injector_config_goods_evaluator_root_override(tmp_path: Path) -> None:
     (tmp_path / "evals" / "zeta").mkdir(parents=True)
     (tmp_path / "evals" / "zeta" / "config.yaml").write_text(

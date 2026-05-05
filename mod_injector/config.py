@@ -30,6 +30,7 @@ class ModInjectorConfig:
     generated_label: str
     preserve_metadata: bool
     managed_write_mode: str
+    population_capacity_config_path: Path | None
     goods: tuple[GoodSpec, ...]
 
 
@@ -120,6 +121,12 @@ def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
         raise ValueError(
             f"{cfg_path}: managed_write_mode must be 'template_copy' or 'mod_root'"
         )
+    population_capacity_config = raw.get("population_capacity_config") or raw.get("populationCapacityConfig")
+    population_capacity_config_path = (
+        _resolve(str(population_capacity_config), base)
+        if population_capacity_config and str(population_capacity_config).strip()
+        else None
+    )
     goods_raw = raw.get("goods")
     goods: list[GoodSpec]
     if goods_raw is None or goods_raw == []:
@@ -166,5 +173,6 @@ def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
         generated_label=generated_label,
         preserve_metadata=preserve_metadata,
         managed_write_mode=managed_write_mode,
+        population_capacity_config_path=population_capacity_config_path,
         goods=tuple(goods),
     )
