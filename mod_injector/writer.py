@@ -51,16 +51,33 @@ def build_location_to_goods(
     round_decimals: int = 2,
     drop_zero: bool = True,
     clamp: tuple[float, float] = (-1.0, 1.0),
+    raw_material_output_floor: float | None = None,
 ) -> dict[str, list[tuple[str, float]]]:
     df = df.filter(pl.col("productivity").is_not_null())
     if df.is_empty():
         return {}
-    agg = df.group_by(["location_tag", "good"]).agg(pl.col("productivity").mean().alias("productivity"))
+    aggregations = [pl.col("productivity").mean().alias("productivity")]
+    has_raw_material = "raw_material" in df.columns
+    if has_raw_material:
+        aggregations.append(pl.col("raw_material").drop_nulls().first().alias("raw_material"))
+    agg = df.group_by(["location_tag", "good"]).agg(aggregations)
+    floor = (
+        _round_value(float(raw_material_output_floor), round_decimals, clamp)
+        if raw_material_output_floor is not None
+        else None
+    )
     out: dict[str, list[tuple[str, float]]] = {}
     for row in agg.to_dicts():
         tag = str(row["location_tag"])
         good = str(row["good"])
         val = _round_value(float(row["productivity"]), round_decimals, clamp)
+        raw_material = (
+            str(row["raw_material"]).strip().lower()
+            if has_raw_material and row["raw_material"] is not None
+            else ""
+        )
+        if floor is not None and raw_material == good.strip().lower() and val < floor:
+            val = floor
         if drop_zero and val == 0.0:
             continue
         out.setdefault(tag, []).append((good, val))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 from pathlib import Path
 from typing import cast
@@ -56,6 +57,19 @@ def _null_productivity(cfg: ModInjectorConfig) -> float | None:
     if raw is None:
         return None
     return float(raw)
+
+
+def _raw_material_output_floor(cfg: ModInjectorConfig) -> float | None:
+    raw = cfg.defaults.get(
+        "raw_material_output_floor",
+        cfg.defaults.get("rawMaterialOutputFloor"),
+    )
+    if raw is None:
+        return None
+    value = float(raw)
+    if not math.isfinite(value):
+        raise ValueError("raw_material_output_floor must be finite")
+    return value
 
 
 def _population_capacity_scale(cfg: ModInjectorConfig) -> StapleCapacityConfig:
@@ -192,7 +206,13 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
     phase(3, 4, "Build location modifier map")
     rd = int(cfg.defaults.get("round_decimals", 2))
     dz = bool(cfg.defaults.get("drop_zero_productivity", cfg.defaults.get("drop_zero_rows", True)))
-    loc_to_goods = build_location_to_goods(merged, round_decimals=rd, drop_zero=dz)
+    raw_material_output_floor = _raw_material_output_floor(cfg)
+    loc_to_goods = build_location_to_goods(
+        merged,
+        round_decimals=rd,
+        drop_zero=dz,
+        raw_material_output_floor=raw_material_output_floor,
+    )
     loc_to_capacity = local_population_capacity_modifiers(merged, config=_population_capacity_scale(cfg))
     if not loc_to_goods and not loc_to_capacity:
         print("ERROR: no location modifiers after rounding / drop zero and capacity calculation.", file=sys.stderr)
