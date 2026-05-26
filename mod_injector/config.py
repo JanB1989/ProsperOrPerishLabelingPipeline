@@ -25,6 +25,7 @@ class ModInjectorConfig:
     mod_output_dir: Path
     template_dir: Path
     baseline_parquet: Path | None
+    raw_material_location_templates: Path | None
     defaults: dict[str, Any]
     modifier_prefix: str
     generated_label: str
@@ -37,6 +38,48 @@ class ModInjectorConfig:
 def _resolve(path: str | Path, base: Path) -> Path:
     p = Path(path).expanduser()
     return p.resolve() if p.is_absolute() else (base / p).resolve()
+
+
+def _wsl_path_from_windows(value: str) -> Path | None:
+    if len(value) < 3 or value[1] != ":" or value[2] not in {"\\", "/"}:
+        return None
+    drive = value[0].lower()
+    rest = value[3:].replace("\\", "/")
+    return Path("/mnt") / drive / rest
+
+
+def _resolve_existing_path(path: str | Path, base: Path) -> Path:
+    raw = str(path)
+    resolved = _resolve(raw, base)
+    if resolved.exists():
+        return resolved
+    wsl = _wsl_path_from_windows(raw)
+    if wsl is not None and wsl.exists():
+        return wsl.resolve()
+    return resolved
+
+
+def _raw_material_location_templates(base: Path, raw: dict[str, Any]) -> Path | None:
+    direct = raw.get("raw_material_location_templates") or raw.get("rawMaterialLocationTemplates")
+    if direct and str(direct).strip():
+        return _resolve_existing_path(str(direct).strip(), base)
+
+    load_order = raw.get("raw_material_load_order") or raw.get("rawMaterialLoadOrder")
+    if not load_order or not str(load_order).strip():
+        return None
+
+    import tomllib
+
+    load_order_path = _resolve_existing_path(str(load_order).strip(), base)
+    data = tomllib.loads(load_order_path.read_text(encoding="utf-8"))
+    paths = data.get("paths") if isinstance(data, dict) else None
+    if not isinstance(paths, dict):
+        raise ValueError(f"{load_order_path}: missing [paths] table")
+    vanilla_root = paths.get("vanilla_root")
+    if not vanilla_root or not str(vanilla_root).strip():
+        raise ValueError(f"{load_order_path}: missing paths.vanilla_root")
+    vanilla_path = _resolve_existing_path(str(vanilla_root).strip(), load_order_path.parent)
+    return vanilla_path / "game" / "in_game" / "map_data" / "location_templates.txt"
 
 
 def _goods_evaluator_root(base: Path, raw: dict[str, Any]) -> Path:
@@ -102,6 +145,7 @@ def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
     tmpl = _resolve(str(raw.get("template_dir", "mod_templates/prosper_or_perish_farming")), base)
     bq = raw.get("baseline_parquet") or raw.get("baselineParquet")
     baseline = _resolve(str(bq), base) if bq and str(bq).strip() else None
+    raw_material_location_templates = _raw_material_location_templates(base, raw)
     defaults = raw.get("defaults") if isinstance(raw.get("defaults"), dict) else {}
     modifier_prefix = str(raw.get("modifier_prefix", raw.get("modifierPrefix", "ppf"))).strip() or "ppf"
     generated_label = (
@@ -168,6 +212,7 @@ def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
         mod_output_dir=mod_out,
         template_dir=tmpl,
         baseline_parquet=baseline,
+        raw_material_location_templates=raw_material_location_templates,
         defaults=dict(defaults),
         modifier_prefix=modifier_prefix,
         generated_label=generated_label,

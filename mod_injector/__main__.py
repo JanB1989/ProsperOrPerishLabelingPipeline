@@ -21,6 +21,7 @@ from mod_injector.broadcast import (
 from mod_injector.cli_feedback import banner, bullet, done_summary, kv, phase, subbanner
 from mod_injector.config import ModInjectorConfig, load_mod_injector_config
 from mod_injector.readiness import check_good_readiness
+from mod_injector.raw_materials import sync_raw_materials_from_location_templates
 from mod_injector.scaling import ScaleMode, apply_scale
 from mod_injector.validation import (
     check_export_raw_material_coverage,
@@ -89,7 +90,10 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
         raise FileNotFoundError(
             f"baseline_parquet missing or not found: {baseline_path}. Set baseline_parquet in {cfg.config_path}"
         )
-    baseline = pl.read_parquet(baseline_path)
+    baseline = sync_raw_materials_from_location_templates(
+        pl.read_parquet(baseline_path),
+        cfg.raw_material_location_templates,
+    )
     selected = [
         g
         for g in cfg.goods
