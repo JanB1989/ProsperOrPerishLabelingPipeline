@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import sys
 from pathlib import Path
@@ -12,6 +13,14 @@ import polars as pl
 
 from feature_generation.baseline_parquet import DEALBREAKER_COLUMN
 from feature_generation.config import load_feature_generator_config
+from goods_labeler.location_templates import (
+    EvaluatorSpec,
+    annotate_location_template_changes,
+    apply_location_template_overlay,
+    canonical_tags_for_good,
+    detect_location_template_changes,
+    load_current_location_templates,
+)
 from mod_injector.broadcast import (
     apply_dealbreaker_productivity,
     broadcast_to_locations,
@@ -82,7 +91,76 @@ def _population_capacity_scale(cfg: ModInjectorConfig) -> StapleCapacityConfig:
     )
 
 
-def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str | None, dry_run: bool) -> int:
+def _apply_location_template_overlay_from_config(
+    cfg: ModInjectorConfig,
+    baseline: pl.DataFrame,
+) -> tuple[pl.DataFrame, dict[str, set[str]]]:
+    if cfg.location_templates_path is None and cfg.location_templates_load_order is None:
+        return baseline, {}
+    templates, source = load_current_location_templates(
+        location_templates_path=cfg.location_templates_path,
+        load_order_path=cfg.location_templates_load_order,
+        profile=cfg.location_templates_profile,
+    )
+    report = detect_location_template_changes(baseline, templates)
+    overlaid = apply_location_template_overlay(baseline, templates)
+    allowed_unactivated_by_good: dict[str, set[str]] = {}
+    if not report.changes.is_empty():
+        evaluator_by_good = {
+            g.trade_good: EvaluatorSpec(g.trade_good, g.evaluator_config, enabled=g.enabled)
+            for g in cfg.goods
+            if g.enabled
+        }
+        annotated = annotate_location_template_changes(
+            report.changes,
+            overlaid_baseline=overlaid,
+            evaluators=evaluator_by_good.values(),
+        )
+        targets_by_good: dict[str, set[str]] = {}
+        for row in annotated.to_dicts():
+            try:
+                targets = json.loads(str(row["canonical_targets_json"]))
+            except json.JSONDecodeError:
+                targets = {}
+            if not isinstance(targets, dict):
+                continue
+            for good, canonical in targets.items():
+                targets_by_good.setdefault(str(good), set()).add(str(canonical))
+        for good in targets_by_good:
+            spec = evaluator_by_good.get(good)
+            if spec is None:
+                continue
+            baseline_tags = canonical_tags_for_good(spec.evaluator_config, baseline)
+            overlaid_tags = canonical_tags_for_good(spec.evaluator_config, overlaid)
+            allowed_unactivated_by_good[good] = overlaid_tags - baseline_tags
+    if report.changes.is_empty():
+        bullet(
+            "Location-template overlay: no modeled differences "
+            f"from {', '.join(str(path) for path in source.paths)}"
+        )
+    else:
+        field_counts = ", ".join(
+            f"{field}={count}" for field, count in sorted(report.field_counts.items())
+        )
+        bullet(
+            "Location-template overlay: "
+            f"{report.changes.height:,} changed location(s); {field_counts or 'no modeled fields'}"
+        )
+    if report.unmodeled_current_fields:
+        bullet(
+            "Location-template overlay: unmodeled current field(s) ignored: "
+            + ", ".join(report.unmodeled_current_fields)
+        )
+    return overlaid, allowed_unactivated_by_good
+
+
+def run(
+    cfg: ModInjectorConfig,
+    *,
+    goods_filter: set[str] | None,
+    cli_scale: str | None,
+    dry_run: bool,
+) -> int:
     frames: list[pl.DataFrame] = []
     baseline_path = cfg.baseline_parquet
     if baseline_path is None or not baseline_path.is_file():
@@ -90,6 +168,10 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
             f"baseline_parquet missing or not found: {baseline_path}. Set baseline_parquet in {cfg.config_path}"
         )
     baseline = pl.read_parquet(baseline_path)
+    baseline, allowed_unactivated_by_good = _apply_location_template_overlay_from_config(
+        cfg,
+        baseline,
+    )
     selected = [
         g
         for g in cfg.goods
@@ -113,6 +195,7 @@ def run(cfg: ModInjectorConfig, *, goods_filter: set[str] | None, cli_scale: str
                 trade_good=g.trade_good,
                 evaluator_config=g.evaluator_config,
                 baseline=baseline,
+                allowed_unactivated_tags=allowed_unactivated_by_good.get(g.trade_good, set()),
             )
         except (FileNotFoundError, ValueError) as e:
             reason = str(e)

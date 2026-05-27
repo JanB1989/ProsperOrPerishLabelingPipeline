@@ -61,10 +61,12 @@ def load_labeling_pool(
     config_yaml: Path,
     fcfg: FeatureGeneratorConfig,
     paths: LabelingPaths,
+    *,
+    baseline: pl.DataFrame | None = None,
 ) -> tuple[pl.DataFrame, FeatureCanonicalMaps, list[str], dict[str, int]]:
     """Load the exact eligible feature-hash pool used by production labeling."""
     bp = paths.baseline_parquet
-    if not bp.is_file():
+    if baseline is None and not bp.is_file():
         raise FileNotFoundError(f"baseline_parquet not found: {bp}")
     need_cols = list(
         dict.fromkeys(
@@ -76,7 +78,10 @@ def load_labeling_pool(
             ]
         )
     )
-    df0 = pl.read_parquet(bp, columns=need_cols)
+    if baseline is not None:
+        df0 = baseline.select([c for c in need_cols if c in baseline.columns])
+    else:
+        df0 = pl.read_parquet(bp, columns=need_cols)
     missing = [c for c in need_cols if c not in df0.columns]
     if missing:
         raise ValueError(f"{bp}: missing columns {missing}; have {df0.columns}")
@@ -108,6 +113,7 @@ def build_static_ranking_request(
     *,
     rng: random.Random,
     shuffled_tags: list[str],
+    baseline: pl.DataFrame | None = None,
 ) -> PreparedLabelingRequest:
     """
     Build one ranking prompt for an explicit tag order (no OpenSkill sampling).
@@ -116,7 +122,7 @@ def build_static_ranking_request(
     accepted for API symmetry; static prompts do not depend on adaptive bounds.
     """
     _ = (llm_cfg, rng)  # shuffle order is caller-owned; rng kept for API symmetry
-    df, fc, all_tags, tmap = _load_baseline_for_prompt(config_yaml, fcfg, paths)
+    df, fc, all_tags, tmap = load_labeling_pool(config_yaml, fcfg, paths, baseline=baseline)
     shuf = list(shuffled_tags)
     n = len(shuf)
     if n < 2:
@@ -158,6 +164,7 @@ def prepare_labeling_request(
     paths: LabelingPaths,
     *,
     rng: random.Random,
+    baseline: pl.DataFrame | None = None,
 ) -> PreparedLabelingRequest:
     """
     One OpenSkill pick + one shuffle + user/system messages. No HTTP.
@@ -166,7 +173,7 @@ def prepare_labeling_request(
     n_initial = llm_cfg.candidates_per_prompt
     n_min = llm_cfg.candidates_per_prompt_min
     n_max = llm_cfg.candidates_per_prompt_max
-    df, fc, all_tags, tmap = _load_baseline_for_prompt(config_yaml, fcfg, paths)
+    df, fc, all_tags, tmap = load_labeling_pool(config_yaml, fcfg, paths, baseline=baseline)
     norm = fc.normalize_ranking_tags
 
     runs = load_runs(paths.runs_parquet)

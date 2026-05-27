@@ -86,6 +86,25 @@ def test_good_readiness_requires_all_canonical_tags_activated(tmp_path: Path) ->
     assert "activated 2/3" in readiness.reason
 
 
+def test_good_readiness_allows_configured_unactivated_overlay_targets(tmp_path: Path) -> None:
+    baseline, cfg, goods_dir = _write_evaluator(tmp_path)
+    _write_runs(goods_dir / "coffee_ranking_runs.parquet", [["loc_a", "loc_b"]])
+    pl.DataFrame({"location_tag": ["loc_a", "loc_b"]}).write_parquet(
+        goods_dir / "coffee_labels.parquet"
+    )
+
+    readiness = check_good_readiness(
+        trade_good="coffee",
+        evaluator_config=cfg,
+        baseline=baseline,
+        allowed_unactivated_tags={"loc_c"},
+    )
+
+    assert readiness.ready
+    assert readiness.activated_tags == 2
+    assert readiness.pool_tags == 3
+
+
 def test_good_readiness_ready_when_all_tags_activated(tmp_path: Path) -> None:
     baseline, cfg, goods_dir = _write_evaluator(tmp_path)
     _write_runs(

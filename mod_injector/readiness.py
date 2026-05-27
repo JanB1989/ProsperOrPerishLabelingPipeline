@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,6 +35,7 @@ def check_good_readiness(
     trade_good: str,
     evaluator_config: Path,
     baseline: pl.DataFrame,
+    allowed_unactivated_tags: Collection[str] = (),
 ) -> GoodReadiness:
     """Return whether a good has completed enough labeling to export real MMRs."""
     lp = load_labeling_config(evaluator_config)
@@ -117,12 +119,21 @@ def check_good_readiness(
         normalize_ranking_tags=fc.normalize_ranking_tags,
     )
     base_sigma = float(model.rating().sigma)
-    activated = sum(1 for r in ratings.values() if float(r.sigma) < base_sigma - 1e-9)
-    if activated < pool_tags:
+    activated_tags = {
+        tag for tag, rating in ratings.items() if float(rating.sigma) < base_sigma - 1e-9
+    }
+    activated = len(activated_tags)
+    unactivated_tags = set(fc.canonical_tags) - activated_tags
+    unexpected_unactivated = unactivated_tags - set(allowed_unactivated_tags)
+    if unexpected_unactivated:
+        sample = ", ".join(sorted(unexpected_unactivated)[:5])
         return GoodReadiness(
             trade_good=trade_good,
             ready=False,
-            reason=f"labeling not complete: activated {activated}/{pool_tags} canonical tags",
+            reason=(
+                f"labeling not complete: activated {activated}/{pool_tags} canonical tags"
+                f"; unactivated {sample}"
+            ),
             runs_path=lp.runs_parquet,
             results_path=lp.results_parquet,
             parse_ok_runs=parse_ok_runs,

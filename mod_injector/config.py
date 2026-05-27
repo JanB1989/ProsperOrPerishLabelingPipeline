@@ -31,6 +31,9 @@ class ModInjectorConfig:
     preserve_metadata: bool
     managed_write_mode: str
     population_capacity_config_path: Path | None
+    location_templates_path: Path | None
+    location_templates_load_order: Path | None
+    location_templates_profile: str
     goods: tuple[GoodSpec, ...]
 
 
@@ -97,13 +100,19 @@ def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
     if not isinstance(raw, dict):
         raise ValueError(f"{cfg_path}: top level must be a mapping")
     base = cfg_path.parent
-    mod_name = str(raw.get("mod_name", "Prosper or Perish Farming")).strip() or "Prosper or Perish Farming"
+    mod_name = (
+        str(raw.get("mod_name", "Prosper or Perish Farming")).strip()
+        or "Prosper or Perish Farming"
+    )
     mod_out = _resolve(str(raw.get("mod_output_dir", "")), base)
     tmpl = _resolve(str(raw.get("template_dir", "mod_templates/prosper_or_perish_farming")), base)
     bq = raw.get("baseline_parquet") or raw.get("baselineParquet")
     baseline = _resolve(str(bq), base) if bq and str(bq).strip() else None
     defaults = raw.get("defaults") if isinstance(raw.get("defaults"), dict) else {}
-    modifier_prefix = str(raw.get("modifier_prefix", raw.get("modifierPrefix", "ppf"))).strip() or "ppf"
+    modifier_prefix = (
+        str(raw.get("modifier_prefix", raw.get("modifierPrefix", "ppf"))).strip()
+        or "ppf"
+    )
     generated_label = (
         str(raw.get("generated_label", raw.get("generatedLabel", "Prosper or Perish Farming"))).strip()
         or "Prosper or Perish Farming"
@@ -121,11 +130,36 @@ def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
         raise ValueError(
             f"{cfg_path}: managed_write_mode must be 'template_copy' or 'mod_root'"
         )
-    population_capacity_config = raw.get("population_capacity_config") or raw.get("populationCapacityConfig")
+    population_capacity_config = raw.get("population_capacity_config") or raw.get(
+        "populationCapacityConfig"
+    )
     population_capacity_config_path = (
         _resolve(str(population_capacity_config), base)
         if population_capacity_config and str(population_capacity_config).strip()
         else None
+    )
+    location_templates = raw.get("location_templates_path") or raw.get("locationTemplatesPath")
+    location_templates_path = (
+        _resolve(str(location_templates), base)
+        if location_templates and str(location_templates).strip()
+        else None
+    )
+    location_templates_load_order = raw.get("location_templates_load_order") or raw.get(
+        "locationTemplatesLoadOrder"
+    )
+    location_templates_load_order_path = (
+        _resolve(str(location_templates_load_order), base)
+        if location_templates_load_order and str(location_templates_load_order).strip()
+        else None
+    )
+    location_templates_profile = (
+        str(
+            raw.get(
+                "location_templates_profile",
+                raw.get("locationTemplatesProfile", "constructor"),
+            )
+        ).strip()
+        or "constructor"
     )
     goods_raw = raw.get("goods")
     goods: list[GoodSpec]
@@ -144,7 +178,11 @@ def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
                 raise ValueError(f"{cfg_path}: goods[{i}].evaluator_config is required")
             evp = _resolve(str(ev).strip(), base)
             en = item.get("enabled", True)
-            enabled = bool(en) if not isinstance(en, str) else en.strip().lower() in {"1", "true", "yes", "on"}
+            enabled = (
+                bool(en)
+                if not isinstance(en, str)
+                else en.strip().lower() in {"1", "true", "yes", "on"}
+            )
             sc = item.get("scale")
             scale = str(sc).strip() if sc is not None and str(sc).strip() else None
             sa = item.get("scale_args") or item.get("scaleArgs")
@@ -159,7 +197,9 @@ def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
                 )
             )
         if not goods:
-            raise ValueError(f"{cfg_path}: goods list is empty; omit goods to auto-discover from GoodsEvaluator/")
+            raise ValueError(
+                f"{cfg_path}: goods list is empty; omit goods to auto-discover from GoodsEvaluator/"
+            )
     else:
         raise ValueError(f"{cfg_path}: goods must be a list, empty list for auto-discover, or omitted")
     return ModInjectorConfig(
@@ -174,5 +214,8 @@ def load_mod_injector_config(path: Path | str) -> ModInjectorConfig:
         preserve_metadata=preserve_metadata,
         managed_write_mode=managed_write_mode,
         population_capacity_config_path=population_capacity_config_path,
+        location_templates_path=location_templates_path,
+        location_templates_load_order=location_templates_load_order_path,
+        location_templates_profile=location_templates_profile,
         goods=tuple(goods),
     )
